@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<title>sheru_bhai_BD</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<style>
+html,body{margin:0;height:100%;background:#000;overflow:hidden;font-family:system-ui,"Noto Sans Bengali",sans-serif;touch-action:none}
+canvas#g{display:block;width:100vw;height:100vh}
+#mini{position:fixed;left:10px;top:10px;width:140px;height:140px;border:2px solid #fff;border-radius:6px;background:#123;opacity:.95}
+#money{position:fixed;right:10px;top:10px;max-width:46vw;padding:8px 12px;background:rgba(0,0,0,.65);color:#ffd84a;border:2px solid #ffd84a;border-radius:8px;font-size:14px;font-weight:700}
+#loc{position:fixed;left:10px;top:156px;color:#fff;font-size:11px;background:rgba(0,0,0,.5);padding:2px 6px;border-radius:4px}
+#loc:empty{display:none}
+#intro{position:fixed;inset:0;background:radial-gradient(#0a5c36,#021a0e);display:flex;align-items:center;justify-content:center;flex-direction:column;color:#fff;z-index:9;transition:opacity .8s}
+#intro h1{font-size:clamp(32px,9vw,80px);margin:0;letter-spacing:2px;color:#f7d046;text-shadow:0 0 20px #e22,3px 3px #c00}
+#intro p{opacity:.8}
+</style>
+</head>
+<body>
+<canvas id="g"></canvas>
+<canvas id="mini" width="140" height="140"></canvas>
+<div id="money">Money: 1 million billion trillion quintilion</div>
+<div id="loc"></div>
+<div id="intro"><h1>sheru_bhai_BD</h1><p>Bangladesh Open World</p></div>
+<script>
+"use strict";
+// ---- Config ----
+const SHERU_IMG_SRC = ""; // optional: image URL/dataURL for custom Sheru sprite
+const W = 3200, H = 2400;
+const GAZIPUR = {lat: 23.9489071, lon: 90.3682623};
+const cv = document.getElementById('g'), ctx = cv.getContext('2d');
+const mini = document.getElementById('mini'), mctx = mini.getContext('2d');
+const locEl = document.getElementById('loc');
+function resize(){cv.width = innerWidth; cv.height = innerHeight;}
+addEventListener('resize', resize); resize();
+
+// intro auto-close (max 5s)
+const intro = document.getElementById('intro');
+let introDone = false;
+function closeIntro(){if (introDone) return; introDone = true; intro.style.opacity = 0; setTimeout(()=>intro.style.display='none', 800);}
+setTimeout(closeIntro, 3800);
+intro.addEventListener('click', closeIntro);
+
+// ---- RNG ----
+let seed = 12345;
+function rnd(){seed = (seed*1664525 + 1013904223) >>> 0; return seed/4294967296;}
+
+// ---- Sprite ----
+let sprite = null;
+if (SHERU_IMG_SRC){const im = new Image(); im.onload = ()=>sprite = im; im.src = SHERU_IMG_SRC;}
+
+// ---- World data ----
+const riverY = x => 1500 + Math.sin(x/320)*90;
+const RIVER_HALF = 65;
+const bridges = [[1400,1540],[2600,2740]];
+function inWater(px, py){
+  if (Math.abs(py - riverY(px)) >= RIVER_HALF) return false;
+  for (const b of bridges) if (px >= b[0] && px <= b[1]) return false;
+  return true;
+}
+const houses = [
+  {x:1500,y:900,w:170,h:120,name:"Gazipur House",roof:"#b5472f",wall:"#f2e2b8",gaz:true},
+  {x:400,y:500,w:140,h:100,name:"Bari 1",roof:"#7a8a3a",wall:"#e8d9a8"},
+  {x:900,y:1000,w:150,h:100,name:"Bari 2",roof:"#a0522d",wall:"#d9e8c8"},
+  {x:2300,y:600,w:150,h:110,name:"Bari 3",roof:"#4f7a9a",wall:"#f0e6c8"},
+  {x:2800,y:1100,w:140,h:100,name:"Bari 4",roof:"#9a4f6a",wall:"#efe0c0"},
+  {x:600,y:1850,w:150,h:110,name:"Bari 5",roof:"#b5472f",wall:"#e5e0b0"},
+  {x:1700,y:1950,w:160,h:110,name:"Bari 6",roof:"#6a6a2f",wall:"#f0dcb0"},
+  {x:2500,y:1900,w:150,h:110,name:"Bari 7",roof:"#8a3f3f",wall:"#e8e0c0"},
+  {x:2850,y:2150,w:140,h:100,name:"Bari 8",roof:"#3f7a5a",wall:"#f2e2b8"}
+];
+for (const h of houses){
+  h.door = {x:h.x+h.w/2-22, y:h.y+h.h-6, w:44, h:34};
+  h.solid = {x:h.x, y:h.y, w:h.w, h:h.h-8};
+}
+const trees = [];
+function clearOfStuff(x,y){
+  if (inWater(x,y) || Math.abs(y-riverY(x)) < RIVER_HALF+30) return false;
+  for (const h of houses) if (x>h.x-60 && x<h.x+h.w+60 && y>h.y-70 && y<h.y+h.h+110) return false;
+  if (x<60||y<60||x>W-60||y>H-60) return false;
+  return true;
+}
+while (trees.length < 180){
+  const x = rnd()*W, y = rnd()*H;
+  if (clearOfStuff(x,y)) trees.push({x,y,s:.8+rnd()*.5,t:rnd()<.5?0:1});
+}
+const treeSolid = t => ({x:t.x-7, y:t.y-6, w:14, h:12});
+const solids = houses.map(h=>h.solid).concat(trees.map(treeSolid));
+
+// ---- Pre-render world ----
+const bg = document.createElement('canvas'); bg.width = W; bg.height = H;
+(function(){
+  const c = bg.getContext('2d'); seed = 777;
+  c.fillStyle = "#4fa84a"; c.fillRect(0,0,W,H);
+  for (let i=0;i<500;i++){c.fillStyle = rnd()<.5?"#58b552":"#459a42"; c.fillRect(rnd()*W,rnd()*H,30+rnd()*60,20+rnd()*40);}
+  const fields = [[150,1000,400,300],[2000,1050,420,260],[250,1750,500,300],[1100,1700,400,220],[2000,300,500,200],[200,150,380,200]];
+  for (const f of fields){
+    for (let i=0;i<f[3]/16;i++){c.fillStyle = i%2?"#7fcf3f":"#6bbd35"; c.fillRect(f[0],f[1]+i*16,f[2],16);}
+    c.strokeStyle = "#8a6a3a"; c.lineWidth = 4; c.strokeRect(f[0],f[1],f[2],f[3]);
+  }
+  c.strokeStyle = "#c9a56a"; c.lineWidth = 22; c.lineCap = "round"; c.lineJoin = "round";
+  const pts = houses.map(h=>[h.x+h.w/2,h.y+h.h+40]);
+  c.beginPath(); c.moveTo(60,pts[0][1]);
+  const order = [...pts].sort((a,b)=>a[0]-b[0]);
+  for (const p of order){c.lineTo(p[0],p[1]);} c.lineTo(W-60, order[order.length-1][1]); c.stroke();
+  c.lineWidth = 16;
+  for (const p of pts){ c.beginPath(); c.moveTo(p[0],p[1]); c.lineTo(p[0],p[1]-40); c.stroke(); }
+  c.fillStyle = "#2f8fc9"; c.beginPath();
+  for (let x=0;x<=W;x+=20) c.lineTo(x, riverY(x)-RIVER_HALF);
+  for (let x=W;x>=0;x-=20) c.lineTo(x, riverY(x)+RIVER_HALF);
+  c.closePath(); c.fill();
+  c.strokeStyle = "rgba(255,255,255,.35)"; c.lineWidth = 2;
+  for (let i=0;i<250;i++){const x=rnd()*W,y=riverY(x)+(rnd()-.5)*100; c.beginPath(); c.moveTo(x,y); c.quadraticCurveTo(x+8,y-4,x+16,y); c.stroke();}
+  c.strokeStyle = "#e0c98a"; c.lineWidth = 6;
+  for (let x=0;x<=W;x+=20){c.beginPath(); c.moveTo(x,riverY(x)-RIVER_HALF-3); c.lineTo(x+20,riverY(x+20)-RIVER_HALF-3); c.stroke();}
+  for (const b of bridges){
+    c.fillStyle = "#8b5a2b"; c.fillRect(b[0],riverY((b[0]+b[1])/2)-RIVER_HALF-8,b[1]-b[0],RIVER_HALF*2+16);
+    c.strokeStyle = "#5a3a18"; c.lineWidth = 2;
+    for (let x=b[0];x<b[1];x+=10){c.beginPath(); c.moveTo(x,riverY(x)-RIVER_HALF-8); c.lineTo(x,riverY(x)+RIVER_HALF+8); c.stroke();}
+  }
+  const gx = 700, gy = riverY(gx)-RIVER_HALF;
+  for (let i=0;i<5;i++){c.fillStyle = i%2?"#cfcfcf":"#b8b8b8"; c.fillRect(gx-40+i*2,gy-30+i*8,80-i*4,8);}
+  c.fillStyle = "#6b3f1a"; c.beginPath(); c.ellipse(2000,riverY(2000),40,10,0,0,7); c.fill();
+  c.fillStyle = "#e8d070"; c.fillRect(1985,riverY(2000)-14,3,14);
+  for (const h of houses){
+    c.fillStyle = "rgba(0,0,0,.25)"; c.fillRect(h.x+8,h.y+h.h-4,h.w,10);
+    c.fillStyle = h.wall; c.fillRect(h.x,h.y+30,h.w,h.h-30);
+    c.fillStyle = h.roof; c.beginPath(); c.moveTo(h.x-12,h.y+34); c.lineTo(h.x+h.w*.2,h.y); c.lineTo(h.x+h.w*.8,h.y); c.lineTo(h.x+h.w+12,h.y+34); c.closePath(); c.fill();
+    c.fillStyle = "#5a3a1a"; c.fillRect(h.x+h.w/2-14,h.y+h.h-44,28,44);
+    c.fillStyle = "#9fd4ee"; c.fillRect(h.x+14,h.y+52,24,22); c.fillRect(h.x+h.w-38,h.y+52,24,22);
+    if (h.gaz){c.fillStyle = "#c00"; c.fillRect(h.x+h.w/2-40,h.y+36,80,14); c.fillStyle = "#fff"; c.font = "bold 11px sans-serif"; c.textAlign = "center"; c.fillText("GAZIPUR",h.x+h.w/2,h.y+47);}
+  }
+  for (const t of trees){
+    c.fillStyle = "#6b4423"; c.fillRect(t.x-4*t.s,t.y-30*t.s,8*t.s,34*t.s);
+    c.fillStyle = t.t?"#2e7d32":"#3f9a3a";
+    for (const o of [[0,-48],[-14,-36],[14,-36],[0,-30]]){c.beginPath(); c.arc(t.x+o[0]*t.s,t.y+o[1]*t.s,16*t.s,0,7); c.fill();}
+  }
+})();
+
+// ---- State ----
+const P = {x:1585, y:1060, w:24, h:24, vx:0, vy:0, dir:"down", speed:3.2, name:"Sheru"};
+const D = {x:1620, y:1080, w:20, h:14, vx:0, vy:0, face:1, stuck:0, side:1, detour:0, name:"Tuktuk"};
+let scene = "world", curHouse = null;
+const fade = {a:0, dir:0, cb:null};
+const keys = {};
+addEventListener('keydown', e=>{const k=e.key.toLowerCase(); keys[k] = true; if (k==='e') interact(); if (e.key.startsWith('Arrow')) e.preventDefault();});
+addEventListener('keyup', e=>keys[e.key.toLowerCase()] = false);
+const joy = {on:false,sx:0,sy:0,dx:0,dy:0,moved:false};
+cv.addEventListener('touchstart', e=>{const t=e.touches[0]; joy.on=true; joy.sx=t.clientX; joy.sy=t.clientY; joy.dx=joy.dy=0; joy.moved=false;});
+cv.addEventListener('touchmove', e=>{const t=e.touches[0]; joy.dx=t.clientX-joy.sx; joy.dy=t.clientY-joy.sy; if (Math.hypot(joy.dx,joy.dy)>12) joy.moved=true;});
+cv.addEventListener('touchend', ()=>{if(!joy.moved) interact(); joy.on=false; joy.dx=joy.dy=0;});
+
+// ---- Interior ----
+const ROOM = {w:760, h:420, wallH:90};
+const npcs = [
+  {name:"তানজিম", x:200, y:250, dir:1, spd:.9, min:60, max:300, col:"#d94f4f", lines:["আসসালামু আলাইকুম, শেরু ভাই!","গাজীপুরের বাড়িতে স্বাগতম।"]},
+  {name:"জারিফ", x:380, y:200, dir:-1, spd:1.1, min:260, max:520, col:"#4f8ad9", lines:["ভাই, আজ আড্ডা দিবো নাকি?","বাইরে নদীর ঘাটে ঘুরে আসো!"]},
+  {name:"জাওয়াদ", x:560, y:290, dir:1, spd:.8, min:420, max:690, col:"#4fa86a", lines:["শেরু ভাই, তোমার টাকার তো হিসাব নাই!","চা খাবে?"]}
+];
+let talk = null, talkIdx = 0, talkT = 0;
+function interact(){
+  if (scene !== "inside" || !curHouse || !curHouse.gaz) return;
+  let best = null, bd = 70;
+  for (const n of npcs){const d = Math.hypot(n.x-P.x, n.y-P.y); if (d<bd){bd=d; best=n;}}
+  if (best){talkIdx = (talk===best)?talkIdx+1:0; talk = best; talkT = 240; if (talkIdx>=best.lines.length) talkIdx = 0;}
+}
+
+// ---- Collision (axis separated, size-aware) ----
+function rectHit(a,b){return a.x<b.x+b.w && a.x+a.w>b.x && a.y<b.y+b.h && a.y+a.h>b.y;}
+function blockedWorld(x,y,w,h){
+  if (x<0||y<0||x+w>W||y+h>H) return true;
+  const r = {x,y,w,h};
+  for (const px of [x,x+w]) for (const py of [y,y+h]) if (inWater(px,py)) return true;
+  for (const s of solids){ if (Math.abs(s.x-x)>260||Math.abs(s.y-y)>260) continue; if (rectHit(r,s)) return true;}
+  return false;
+}
+function blockedRoom(x,y,w,h){return x<10||x+w>ROOM.w-10||y<ROOM.wallH-6||y+h>ROOM.h;}
+const blockedNow = () => scene==="world"?blockedWorld:blockedRoom;
+function moveEnt(e,vx,vy,blocked){
+  const nx = e.x + vx;
+  if (!blocked(nx,e.y,e.w,e.h)) e.x = nx;
+  const ny = e.y + vy;
+  if (!blocked(e.x,ny,e.w,e.h)) e.y = ny;
+}
+
+// ---- Dog placement / AI ----
+function placeDog(){
+  const bl = blockedNow();
+  const offs = [[-30,12],[30,12],[0,34],[-36,-8],[36,-8],[0,-34],[-60,20],[60,20],[-20,60],[20,60],[0,0]];
+  for (const o of offs){
+    const x = P.x+o[0], y = P.y+o[1]+8;
+    if (!bl(x,y,D.w,D.h)){D.x = x; D.y = y; D.stuck = 0; D.detour = 0; return;}
+  }
+  D.x = P.x; D.y = P.y+10; D.stuck = 0; D.detour = 0;
+}
+function updateDog(){
+  const bl = blockedNow();
+  const dx = (P.x+P.w/2)-(D.x+D.w/2), dy = (P.y+P.h-4)-(D.y+D.h/2);
+  const d = Math.hypot(dx,dy);
+  if (d > 360){placeDog(); return;}
+  let vx = 0, vy = 0;
+  if (d > 46){
+    const sp = Math.min(4.2, 1.2 + (d-46)*0.04);
+    vx = dx/d*sp; vy = dy/d*sp;
+    if (D.detour > 0){
+      const a = D.side*1.2, cs = Math.cos(a), sn = Math.sin(a);
+      const rx = vx*cs - vy*sn, ry = vx*sn + vy*cs; vx = rx; vy = ry; D.detour--;
+    }
+  }
+  const ox = D.x, oy = D.y;
+  moveEnt(D,vx,vy,bl);
+  const moved = Math.hypot(D.x-ox, D.y-oy);
+  if (d > 60 && moved < 0.3*Math.hypot(vx,vy)+0.05){
+    D.stuck++;
+    if (D.stuck === 10){D.side = -D.side; D.detour = 35;}
+    if (D.stuck > 90){placeDog();}
+  } else D.stuck = Math.max(0, D.stuck-2);
+  if (Math.abs(vx) > .1) D.face = vx>0?1:-1;
+  D.vx = vx; D.vy = vy;
+}
+
+// ---- Transitions ----
+function transition(cb){ if (fade.dir) return; fade.dir = 1; fade.cb = cb; }
+function enterHouse(h){
+  transition(()=>{scene = "inside"; curHouse = h; P.x = ROOM.w/2-12; P.y = ROOM.h-70; P.dir = "up"; talk = null; placeDog();
+    locEl.textContent = h.gaz ? `${h.name} — ${GAZIPUR.lat}, ${GAZIPUR.lon}` : h.name;});
+}
+function exitHouse(){
+  transition(()=>{const h = curHouse; scene = "world"; P.x = h.x+h.w/2-12; P.y = h.y+h.h+44; P.dir = "down"; curHouse = null; talk = null; placeDog(); locEl.textContent = "";});
+}
+let cooldown = 0;
+
+// ---- Update ----
+function update(){
+  const ax0 = (keys.d||keys.arrowright?1:0)-(keys.a||keys.arrowleft?1:0);
+  const ay0 = (keys.s||keys.arrowdown?1:0)-(keys.w||keys.arrowup?1:0);
+  let ax = ax0, ay = ay0;
+  if (joy.on && joy.moved){const jm=Math.hypot(joy.dx,joy.dy); ax = joy.dx/jm; ay = joy.dy/jm;}
+  const m = Math.hypot(ax,ay) || 1;
+  if (fade.dir===0){
+    P.vx = ax/m*P.speed; P.vy = ay/m*P.speed;
+    if (ax||ay){ if (Math.abs(ax)>Math.abs(ay)) P.dir = ax>0?"right":"left"; else P.dir = ay>0?"down":"up"; }
+    moveEnt(P,P.vx,P.vy,blockedNow());
+    updateDog();
+  }
+  if (cooldown>0) cooldown--;
+  if (scene==="world" && fade.dir===0){
+    if (cooldown===0){
+      const r = {x:P.x,y:P.y,w:P.w,h:P.h};
+      for (const h of houses) if (rectHit(r,h.door) && P.dir==="up"){enterHouse(h); cooldown=30; break;}
+    }
+    let l = "";
+    for (const h of houses) if (Math.hypot(P.x-h.x-h.w/2,P.y-h.y-h.h/2)<200) l = h.gaz?`${h.name} — ${GAZIPUR.lat}, ${GAZIPUR.lon}`:h.name;
+    if (locEl.textContent !== l) locEl.textContent = l;
+  }
+  if (scene==="inside"){
+    if (fade.dir===0 && cooldown===0 && P.y+P.h>=ROOM.h-2 && P.x>ROOM.w/2-45 && P.x<ROOM.w/2+45){exitHouse(); cooldown=30;}
+    if (curHouse && curHouse.gaz) for (const n of npcs){n.x += n.dir*n.spd; if (n.x<n.min){n.x=n.min;n.dir=1;} if (n.x>n.max){n.x=n.max;n.dir=-1;}}
+    if (talkT>0 && --talkT===0) talk = null;
+  }
+  if (fade.dir===1){fade.a += .06; if (fade.a>=1){fade.a=1; const cb=fade.cb; fade.cb=null; fade.dir=-1; cb&&cb();}}
+  else if (fade.dir===-1){fade.a -= .06; if (fade.a<=0){fade.a=0; fade.dir=0;}}
+}
+
+// ---- Drawing ----
+function drawChar(x,y,col,name,dir,isP,t){
+  const moving = isP && (P.vx||P.vy) && fade.dir===0;
+  const bob = Math.sin(t/120)*(moving?2:0);
+  ctx.fillStyle = "rgba(0,0,0,.3)"; ctx.beginPath(); ctx.ellipse(x+12,y+24,12,5,0,0,7); ctx.fill();
+  if (isP && sprite){ctx.drawImage(sprite,x-4,y-30+bob,32,54);}
+  else {
+    ctx.fillStyle = col; ctx.fillRect(x+3,y-12+bob,18,26);
+    ctx.fillStyle = "#f1c27d"; ctx.beginPath(); ctx.arc(x+12,y-18+bob,9,0,7); ctx.fill();
+    ctx.fillStyle = "#222"; ctx.fillRect(x+3,y-27+bob,18,5);
+    ctx.fillStyle = "#333"; const ex = dir==="left"?-3:dir==="right"?3:0;
+    if (dir!=="up"){ctx.fillRect(x+7+ex,y-19+bob,3,3); ctx.fillRect(x+14+ex,y-19+bob,3,3);}
+    ctx.fillStyle = "#223"; ctx.fillRect(x+4,y+14+bob,7,8); ctx.fillRect(x+13,y+14+bob,7,8);
+  }
+  ctx.fillStyle = "#fff"; ctx.strokeStyle = "#000"; ctx.lineWidth = 3; ctx.font = "bold 13px 'Noto Sans Bengali',sans-serif"; ctx.textAlign = "center";
+  ctx.strokeText(name,x+12,y-36); ctx.fillText(name,x+12,y-36);
+}
+function drawDog(t){
+  const x = D.x, y = D.y, f = D.face, mv = Math.hypot(D.vx,D.vy)>.2;
+  const bob = mv?Math.sin(t/70)*1.5:0, leg = mv?Math.sin(t/60)*2:0;
+  const cx = x+D.w/2;
+  ctx.fillStyle = "rgba(0,0,0,.3)"; ctx.beginPath(); ctx.ellipse(cx,y+D.h,11,4,0,0,7); ctx.fill();
+  ctx.save(); ctx.translate(cx,y+D.h/2+bob); ctx.scale(f,1);
+  ctx.fillStyle = "#b9824a"; ctx.fillRect(-9,-5,16,9);
+  ctx.fillRect(5,-9,8,8);
+  ctx.fillStyle = "#7a4a22"; ctx.fillRect(10,-9,4,3); ctx.fillRect(6,-11,3,4);
+  ctx.fillStyle = "#222"; ctx.fillRect(12,-6,2,2);
+  ctx.fillStyle = "#b9824a"; ctx.fillRect(-12,-7+leg*.3,4,3);
+  ctx.fillStyle = "#8a5a2e"; ctx.fillRect(-7,4,3,5+leg); ctx.fillRect(3,4,3,5-leg);
+  ctx.restore();
+}
+function drawWorld(t){
+  const cw = cv.width, ch = cv.height;
+  const camX = Math.max(0,Math.min(Math.max(0,W-cw),P.x+12-cw/2)), camY = Math.max(0,Math.min(Math.max(0,H-ch),P.y+12-ch/2));
+  ctx.fillStyle = "#4fa84a"; ctx.fillRect(0,0,cw,ch);
+  ctx.save(); ctx.translate(-Math.round(camX),-Math.round(camY));
+  ctx.drawImage(bg,0,0);
+  const list = [{y:D.y+D.h-12,f:()=>drawDog(t)},{y:P.y,f:()=>drawChar(P.x,P.y,"#e8a317",P.name,P.dir,true,t)}];
+  list.sort((a,b)=>a.y-b.y).forEach(o=>o.f());
+  ctx.restore();
+}
+function drawRoom(t){
+  const cw = cv.width, ch = cv.height;
+  ctx.fillStyle = "#111"; ctx.fillRect(0,0,cw,ch);
+  const ox = Math.round((cw-ROOM.w)/2), oy = Math.round((ch-ROOM.h)/2);
+  ctx.save(); ctx.translate(ox,oy);
+  ctx.fillStyle = curHouse.wall; ctx.fillRect(0,0,ROOM.w,ROOM.wallH);
+  ctx.fillStyle = "#a9794a"; ctx.fillRect(0,ROOM.wallH,ROOM.w,ROOM.h-ROOM.wallH);
+  ctx.strokeStyle = "rgba(0,0,0,.15)"; ctx.lineWidth = 1;
+  for (let x=0;x<ROOM.w;x+=40){ctx.beginPath(); ctx.moveTo(x,ROOM.wallH); ctx.lineTo(x,ROOM.h); ctx.stroke();}
+  ctx.fillStyle = "#9fd4ee"; ctx.fillRect(120,20,70,50); ctx.fillRect(570,20,70,50);
+  ctx.fillStyle = "#c04a4a"; ctx.fillRect(280,ROOM.wallH+120,200,60);
+  ctx.fillStyle = "#5a3a1a"; ctx.fillRect(ROOM.w/2-40,ROOM.h-6,80,8);
+  ctx.strokeStyle = "#000"; ctx.lineWidth = 4; ctx.strokeRect(0,0,ROOM.w,ROOM.h);
+  const list = [{y:D.y+D.h-12,f:()=>drawDog(t)}];
+  if (curHouse.gaz) for (const n of npcs) list.push({y:n.y,f:()=>drawChar(n.x,n.y,n.col,n.name,n.dir>0?"right":"left",false,t)});
+  list.push({y:P.y,f:()=>drawChar(P.x,P.y,"#e8a317",P.name,P.dir,true,t)});
+  list.sort((a,b)=>a.y-b.y).forEach(o=>o.f());
+  if (talk){
+    ctx.font = "bold 14px 'Noto Sans Bengali',sans-serif"; const s = talk.name+": "+talk.lines[talkIdx];
+    const w = ctx.measureText(s).width+24;
+    ctx.fillStyle = "rgba(0,0,0,.8)"; ctx.fillRect(ROOM.w/2-w/2,ROOM.h-48,w,32);
+    ctx.fillStyle = "#fff"; ctx.textAlign = "center"; ctx.fillText(s,ROOM.w/2,ROOM.h-27);
+  } else if (curHouse.gaz){
+    ctx.fillStyle = "rgba(255,255,255,.8)"; ctx.font = "12px sans-serif"; ctx.textAlign = "center";
+    ctx.fillText("Press E / tap near an NPC to talk • walk down to exit",ROOM.w/2,ROOM.h+16);
+  }
+  ctx.restore();
+}
+function drawMini(){
+  const s = 140/W, s2 = 140/H;
+  mctx.fillStyle = "#4fa84a"; mctx.fillRect(0,0,140,140);
+  mctx.strokeStyle = "#2f8fc9"; mctx.lineWidth = 7*s2*3; mctx.beginPath();
+  for (let x=0;x<=W;x+=100){const y=riverY(x)*s2; x?mctx.lineTo(x*s,y):mctx.moveTo(0,y);} mctx.stroke();
+  for (const h of houses){mctx.fillStyle = h.gaz?"#ff3b3b":"#f5e1a0"; const r = h.gaz?5:4; mctx.fillRect(h.x*s-r/2+h.w*s/2,h.y*s2-r/2,r,r);}
+  if (scene==="world"){
+    mctx.fillStyle = "#c98a4a"; mctx.beginPath(); mctx.arc(D.x*s,D.y*s2,2.5,0,7); mctx.fill();
+    mctx.fillStyle = "#fff"; mctx.strokeStyle="#000"; mctx.lineWidth=1; mctx.beginPath(); mctx.arc(P.x*s,P.y*s2,4,0,7); mctx.fill(); mctx.stroke();
+  } else {mctx.fillStyle = "rgba(0,0,0,.5)"; mctx.fillRect(0,0,140,140); mctx.fillStyle="#fff"; mctx.font="11px sans-serif"; mctx.textAlign="center"; mctx.fillText("Inside",70,74);}
+}
+function frame(t){
+  update();
+  if (scene==="world") drawWorld(t); else drawRoom(t);
+  if (fade.a>0){ctx.fillStyle = `rgba(0,0,0,${fade.a})`; ctx.fillRect(0,0,cv.width,cv.height);}
+  drawMini();
+  requestAnimationFrame(frame);
+}
+placeDog();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
