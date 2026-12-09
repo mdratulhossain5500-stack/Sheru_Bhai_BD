@@ -5,3 +5,6 @@
 * It is basically made for entertainment purpose. 
 
 * The theme of this game is Bangladeshi natural environment.
+
+**Support Mail:**
+mdratulhossain.5500@gmail.com
