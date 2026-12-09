@@ -6,5 +6,14 @@
 
 * The theme of this game is Bangladeshi natural environment.
 
+# **Beta** Versions:
+* Beta
+* Beta2
+* Beta3
+
+# **Claude** Versions:
+* Claude1
+* Claude2
+
 **Support Mail:**
 mdratulhossain.5500@gmail.com
