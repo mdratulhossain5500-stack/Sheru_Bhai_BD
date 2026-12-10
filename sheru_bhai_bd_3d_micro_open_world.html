@@ -1,0 +1,2401 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>sheru_bhai_BD 3D — Micro Open-World</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap');
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #0a1612;
+      font-family: 'Inter', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      color: #e6edf3;
+    }
+    #game-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+
+    /* Minimal HUD Overlay */
+    #hud {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      z-index: 10;
+    }
+    .top-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 10px;
+    }
+    .panel {
+      background: rgba(10, 22, 18, 0.84);
+      border: 1px solid rgba(126, 231, 135, 0.24);
+      border-radius: 12px;
+      padding: 10px 14px;
+      backdrop-filter: blur(8px);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+      pointer-events: auto;
+    }
+    .money-label {
+      font-size: 11px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #f2cc60;
+      margin-bottom: 3px;
+    }
+    .money-value {
+      font-size: 13px;
+      font-weight: 700;
+      color: #ffffff;
+      line-height: 1.35;
+    }
+    .stats-row {
+      margin-top: 6px;
+      font-size: 11px;
+      color: #a7f3d0;
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    /* Minimap */
+    #minimap-wrap {
+      padding: 8px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+    #minimap {
+      width: 128px;
+      height: 128px;
+      border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      image-rendering: pixelated;
+      background: #0a1612;
+    }
+    .coords {
+      font-size: 10px;
+      color: #a7f3d0;
+      margin-top: 5px;
+      text-align: center;
+      max-width: 152px;
+    }
+    .mini-legend {
+      font-size: 9px;
+      color: #f2cc60;
+      margin-top: 2px;
+      text-align: center;
+      letter-spacing: 0.03em;
+      max-width: 152px;
+    }
+
+    /* Dialogue / Toast Message Box */
+    #dialog {
+      align-self: center;
+      max-width: 540px;
+      width: 92%;
+      background: rgba(10, 22, 18, 0.94);
+      border: 1px solid #3fb950;
+      border-radius: 14px;
+      padding: 12px 16px;
+      text-align: center;
+      font-size: 13px;
+      line-height: 1.48;
+      color: #f0f6fc;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.68);
+      opacity: 0;
+      transform: translateY(10px);
+      transition: opacity 0.2s ease, transform 0.2s ease;
+      pointer-events: none;
+    }
+    #dialog.show {
+      opacity: 1;
+      transform: translateY(0);
+    }
+    #dialog .tag {
+      display: inline-block;
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #f2cc60;
+      margin-bottom: 4px;
+      font-weight: 800;
+    }
+
+    /* Bottom Bar */
+    .bottom-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .controls-hint {
+      font-size: 11px;
+      color: #a7f3d0;
+      background: rgba(10, 22, 18, 0.82);
+      padding: 8px 12px;
+      border-radius: 10px;
+      border: 1px solid rgba(126, 231, 135, 0.2);
+      pointer-events: auto;
+      line-height: 1.45;
+    }
+    kbd {
+      background: #162b24;
+      border: 1px solid #2d5245;
+      border-radius: 4px;
+      padding: 1px 5px;
+      font-size: 10px;
+      color: #f0f6fc;
+    }
+    .cam-btn {
+      margin-left: 8px;
+      background: rgba(63, 185, 80, 0.22);
+      border: 1px solid rgba(126, 231, 135, 0.45);
+      color: #e6edf3;
+      font-size: 10px;
+      font-weight: 700;
+      padding: 3px 8px;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+    .cam-btn:hover {
+      background: rgba(63, 185, 80, 0.38);
+    }
+
+    /* Touch Controls for Mobile / Tablet */
+    #touch-ui {
+      display: none;
+      width: 100%;
+      justify-content: space-between;
+      align-items: flex-end;
+      pointer-events: none;
+    }
+    @media (pointer: coarse), (max-width: 768px) {
+      #touch-ui { display: flex; }
+      .controls-hint { display: none; }
+      #minimap { width: 96px; height: 96px; }
+    }
+    .dpad {
+      position: relative;
+      width: 120px;
+      height: 120px;
+      pointer-events: auto;
+    }
+    .t-btn {
+      position: absolute;
+      width: 38px;
+      height: 38px;
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.14);
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      color: #fff;
+      font-weight: bold;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      backdrop-filter: blur(4px);
+      touch-action: none;
+    }
+    .t-btn:active, .t-btn.active {
+      background: rgba(63, 185, 80, 0.45);
+      border-color: #3fb950;
+    }
+    .action-btns {
+      display: flex;
+      gap: 10px;
+      pointer-events: auto;
+    }
+    .a-btn {
+      width: 52px;
+      height: 52px;
+      border-radius: 50%;
+      background: rgba(46, 160, 67, 0.35);
+      border: 1px solid rgba(126, 231, 135, 0.5);
+      color: #fff;
+      font-size: 11px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      backdrop-filter: blur(4px);
+      touch-action: none;
+    }
+    .a-btn.sprint {
+      background: rgba(242, 204, 96, 0.3);
+      border-color: rgba(242, 204, 96, 0.55);
+    }
+    .a-btn:active, .a-btn.active {
+      transform: scale(0.94);
+      filter: brightness(1.3);
+    }
+
+    /* Seamless Room Transition Fade */
+    #fade-veil {
+      position: fixed;
+      inset: 0;
+      background: #0a1612;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.22s ease;
+      z-index: 20;
+    }
+    #fade-veil.active {
+      opacity: 1;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+  <div id="fade-veil"></div>
+
+  <div id="hud">
+    <div class="top-bar">
+      <div class="panel">
+        <div class="money-label">Money</div>
+        <div class="money-value">1 million billion trillion quintilion</div>
+        <div class="stats-row">
+          <span id="stat-sheaves">Sheaves: 0/17</span>
+          <span id="stat-monuments">Monuments: 0/4</span>
+          <span id="stat-chests">Chests: 0/5</span>
+        </div>
+      </div>
+
+      <div id="minimap-wrap" class="panel">
+        <canvas id="minimap" width="96" height="96"></canvas>
+        <div id="ui-coords" class="coords">X: 48, Y: 49 • sheru_bhai_BD Plains</div>
+        <div class="mini-legend" id="ui-legend">★ Gold/Crimson: Gazipur House (23.95°N)</div>
+      </div>
+    </div>
+
+    <div id="dialog">
+      <div class="tag" id="dialog-tag">sheru_bhai_BD</div>
+      <div id="dialog-text">স্বাগতম! sheru_bhai_BD 3D-তে আপনাকে স্বাগতম।</div>
+    </div>
+
+    <div id="bottom-bar" class="bottom-bar">
+      <div class="controls-hint">
+        Move: <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / <kbd>Arrows</kbd> &nbsp;•&nbsp;
+        Jump: <kbd>Space</kbd> &nbsp;•&nbsp;
+        Sprint: <kbd>Shift</kbd> &nbsp;•&nbsp;
+        Interact / Click: <kbd>E</kbd> / <kbd>Enter</kbd> &nbsp;•&nbsp;
+        Drag to Orbit / <kbd>C</kbd> Camera
+        <button id="cam-toggle-btn" class="cam-btn" type="button">Cam: Follow</button>
+      </div>
+
+      <div id="touch-ui">
+        <div class="dpad">
+          <div class="t-btn" data-key="ArrowUp" style="top:0; left:41px;">▲</div>
+          <div class="t-btn" data-key="ArrowDown" style="bottom:0; left:41px;">▼</div>
+          <div class="t-btn" data-key="ArrowLeft" style="top:41px; left:0;">◀</div>
+          <div class="t-btn" data-key="ArrowRight" style="top:41px; right:0;">▶</div>
+        </div>
+        <div class="action-btns">
+          <div class="a-btn sprint" data-key="ShiftLeft">RUN</div>
+          <div class="a-btn" id="JumpBtn" data-key="Space">JUMP</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      'use strict';
+
+      // =========================================================================
+      // 1. CONSTANTS & TILE DEFINITIONS
+      // =========================================================================
+      const MAP_W = 96;
+      const MAP_H = 96;
+      const IN_W = 18;
+      const IN_H = 14;
+      const TOTAL_SHEAVES = 17;
+      const CULL_RADIUS = 34;          // Cull distant instances outside radius around player
+      const CULL_RADIUS_SQ = CULL_RADIUS * CULL_RADIUS;
+      const ANIM_RADIUS_SQ = 26 * 26;
+      const JUMP_VELOCITY = 7.4;
+      const GRAVITY = 21.0;
+
+      const T = {
+        RIVER: 0,
+        RIVER_ALT: 1,
+        CHAR_SAND: 2,
+        GREEN_PLAIN: 3,
+        RIPE_PADDY: 4,
+        WATER_PADDY: 5,
+        MUD_PATH: 6,
+        BAMBOO_SHAKO: 7,
+        GHAT_STEPS: 8,
+        TEA_BUSH: 9,
+        PALM_TREE: 10,
+        BANYAN_TREE: 11,
+        TIN_ROOF: 12,
+        MUD_WALL: 13,
+        HUT_DOOR: 14,
+        TERRACOTTA_WALL: 15,
+        COMPOUND_WALL: 16,
+        COURTYARD_PAVE: 17,
+        HOUSE_ROOF: 18,
+        HOUSE_FACADE: 19,
+        HOUSE_VERANDA: 20,
+        IRON_GATE: 21,
+        IN_WALL: 22,
+        IN_FLOOR: 23,
+        IN_RUG: 39,
+        IN_EXIT: 40,
+        IN_ARCH: 41
+      };
+
+      const BIOME_NAMES = [
+        'Sundarbans & Haor Coast',
+        'sheru_bhai_BD Plains',
+        'Padma Riverbanks & Ghat',
+        'Sylhet Tea Gardens',
+        'Gram Bangla Village',
+        'Gazipur Sadar Compound (23.95°N)'
+      ];
+
+      function mulberry32(seed) {
+        return function () {
+          let t = (seed += 0x6d2b79f5);
+          t = Math.imul(t ^ (t >>> 15), t | 1);
+          t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+          return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+      }
+
+      function clampMapX(val) {
+        return Math.max(4.5, Math.min(MAP_W - 4.5, val));
+      }
+
+      function clampMapY(val) {
+        return Math.max(4.5, Math.min(MAP_H - 4.5, val));
+      }
+
+      // =========================================================================
+      // 2. WORLD, VILLAGE HOUSES & GAZIPUR HOUSE INTERIOR DATA GENERATION
+      // =========================================================================
+      const worldMap = new Uint8Array(MAP_W * MAP_H);
+      const biomeMap = new Uint8Array(MAP_W * MAP_H);
+      const interiorMap = new Uint8Array(IN_W * IN_H);
+
+      const entities = [];
+      const interiorEntities = [];
+
+      const GAZIPUR_LANDMARK = { x: 42, y: 31 };
+      const HOUSE_DOOR_OUT = { x: 41.5, y: 29.5 };
+      const HOUSE_EXIT_OUT = { x: 41.5, y: 30.6 };
+
+      const VILLAGE_HOUSES = [
+        {
+          id: 'hut_1',
+          name: 'বটতলা ঐতিহ্যবাহী ঘর',
+          doorX: 27.5,
+          doorY: 46.6,
+          exitX: 27.5,
+          exitY: 47.4,
+          rugHex: 0x15803d,
+          bgHex: 0x1a2e22,
+          npc: {
+            name: 'চাচা রহিম',
+            role: 'বটতলার প্রবীণ',
+            lines: [
+              'চাচা রহিম: "স্বাগতম শেরু! বটতলার ঐতিহ্যবাহী ঘরে বসো। গুড়ের পায়েস আর চিঁড়ে-দই খাও!"',
+              'চাচা রহিম: "বটগাছের ছায়ায় গ্রামের সবাই সন্ধ্যাবেলা গল্পে মেতে ওঠে।"',
+              'চাচা রহিম: "চারপাশে ১৭টি সোনালি আঁটি আর ৪টি টেরাকোটা স্মৃতিস্তম্ভ খুঁজে দেখো!"'
+            ]
+          }
+        },
+        {
+          id: 'hut_2',
+          name: 'জামদানি তাঁতি কুটির',
+          doorX: 33.5,
+          doorY: 45.6,
+          exitX: 33.5,
+          exitY: 46.4,
+          rugHex: 0x1d4ed8,
+          bgHex: 0x172033,
+          npc: {
+            name: 'বিবি সালমা',
+            role: 'জামদানি তাঁতি',
+            lines: [
+              'বিবি সালমা: "আসো শেরু! আমাদের তাঁতকুঠিরে সূক্ষ্ম জামদানির নকশা বোনা হচ্ছে।"',
+              'বিবি সালমা: "হাতের নিপুণ বুননে একেকটি জামদানি শাড়িতে ফুটে ওঠে বাংলার ঐতিহ্য।"',
+              'বিবি সালমা: "পদ্মা জেলের ঘর আর নকশিকাঁথা বসতবাড়িও খুব কাছেই রয়েছে!"'
+            ]
+          }
+        },
+        {
+          id: 'hut_3',
+          name: 'পদ্মা জেলের ঘর',
+          doorX: 26.5,
+          doorY: 54.6,
+          exitX: 26.5,
+          exitY: 55.4,
+          rugHex: 0x0284c7,
+          bgHex: 0x102531,
+          npc: {
+            name: 'নূর মাঝি',
+            role: 'পদ্মার জেলে',
+            lines: [
+              'নূর মাঝি: "স্বাগতম শেরু! ভোরবেলা পদ্মার জলে জাল ফেলে তাজা ইলিশ ধরি।"',
+              'নূর মাঝি: "পূর্ব দিকে বাঁশের সাঁকো পার হলেই সিলেটের চা বাগান ও হাওরের পথ পাবে।"',
+              'নূর মাঝি: "নদীর ঢেউ আর বাতাসের গানেই আমাদের জীবন কেটে যায়।" '
+            ]
+          }
+        },
+        {
+          id: 'hut_4',
+          name: 'নকশিকাঁথা বসতবাড়ি',
+          doorX: 34.5,
+          doorY: 54.6,
+          exitX: 34.5,
+          exitY: 55.4,
+          rugHex: 0xbe123c,
+          bgHex: 0x2c1622,
+          npc: {
+            name: 'আপা রোকেয়া',
+            role: 'নকশিকাঁথা কারিগর',
+            lines: [
+              'আপা রোকেয়া: "স্বাগতম শেরু! নকশিকাঁথার প্রতিটি ফোঁড়ে আমাদের গ্রামীণ জীবনের গল্প লুকানো।"',
+              'আপা রোকেয়া: "শীতের দুপুরে রোদে বসে সুই-সুতায় ফুল, পাখি ও নৌকার আলপনা আঁকি।"',
+              'আপা রোকেয়া: "গাজীপুর বাড়ি ঘুরে এসেছ? তানজিম, জারিফ ও জাওয়াদ নিশ্চয়ই ভালো আছে!"'
+            ]
+          }
+        }
+      ];
+
+      let activeVillageHouse = null;
+
+      const setTile = (x, y, t) => {
+        if (x >= 0 && x < MAP_W && y >= 0 && y < MAP_H) worldMap[y * MAP_W + x] = t;
+      };
+      const getTile = (x, y) => {
+        if (x < 0 || x >= MAP_W || y < 0 || y >= MAP_H) return T.RIVER;
+        return worldMap[y * MAP_W + x];
+      };
+      const isSolid = (t) => (
+        t === T.RIVER ||
+        t === T.RIVER_ALT ||
+        t === T.TEA_BUSH ||
+        t === T.PALM_TREE ||
+        t === T.BANYAN_TREE ||
+        t === T.TIN_ROOF ||
+        t === T.MUD_WALL ||
+        t === T.TERRACOTTA_WALL ||
+        t === T.COMPOUND_WALL ||
+        t === T.HOUSE_ROOF ||
+        t === T.HOUSE_FACADE ||
+        t === T.IN_WALL
+      );
+
+      function buildInteriorLayout(rugHex, singleNpc, houseTitle) {
+        interiorEntities.length = 0;
+        interiorMap.fill(T.IN_FLOOR);
+
+        for (let x = 0; x < IN_W; x++) {
+          interiorMap[0 * IN_W + x] = T.IN_WALL;
+          interiorMap[(IN_H - 1) * IN_W + x] = T.IN_WALL;
+        }
+        for (let y = 0; y < IN_H; y++) {
+          interiorMap[y * IN_W + 0] = T.IN_WALL;
+          interiorMap[y * IN_W + (IN_W - 1)] = T.IN_WALL;
+        }
+
+        // Partition wall with wide central terracotta archway
+        for (let y = 1; y < IN_H - 1; y++) {
+          interiorMap[y * IN_W + 9] = T.IN_WALL;
+        }
+        for (let y = 3; y <= 10; y++) {
+          interiorMap[y * IN_W + 9] = T.IN_ARCH;
+        }
+
+        // Woven floor rug in living room
+        for (let y = 5; y <= 8; y++) {
+          for (let x = 3; x <= 6; x++) {
+            interiorMap[y * IN_W + x] = T.IN_RUG;
+          }
+        }
+
+        // South Exit Doorway & Welcome Mat (clear exit lane up to y=10)
+        interiorMap[12 * IN_W + 4] = T.IN_EXIT;
+        interiorMap[12 * IN_W + 5] = T.IN_EXIT;
+        interiorMap[13 * IN_W + 4] = T.IN_EXIT;
+        interiorMap[13 * IN_W + 5] = T.IN_EXIT;
+
+        const addInEnt = (kind, tx, ty, name, role, lines) => {
+          interiorEntities.push({
+            id: `in_${kind}_${tx}_${ty}`,
+            type: kind === 'npc' ? 'npc' : 'furniture',
+            kind,
+            x: tx + 0.5,
+            y: ty + 0.5,
+            homeX: tx + 0.5,
+            homeY: ty + 0.5,
+            wanderTimer: 1.5 + ((tx + ty) % 4) * 0.5,
+            wanderVx: 0,
+            wanderVy: 0,
+            walkPhase: 0,
+            name,
+            role,
+            lines,
+            lineIdx: 0,
+            facing: 1,
+            solid: kind !== 'npc',
+            colRadius: kind === 'npc' ? 0.28 : 0.36
+          });
+        };
+
+        addInEnt('sofa', 2, 3, 'কাঠের চৌকি ও আসন', houseTitle, [
+          `${houseTitle}-এর ভেতরে ঐতিহ্যবাহী কাঠের বসার আসন পাতা রয়েছে।`
+        ]);
+        addInEnt('table', 6, 2, 'চা ও পিঠার টেবিল', 'আতিথেয়তা', [
+          'গরম দুধ চা আর হাতে বানানো পিঠা সাজানো রয়েছে।'
+        ]);
+        addInEnt('shelf', 12, 2, 'শিল্প ও ঐতিহ্যের তাক', 'ঘরের শোভা', [
+          `${houseTitle}-এর কারুকাজ ও লোকজ ঐতিহ্যের সামগ্রী রাখা আছে।`
+        ]);
+        addInEnt('shelf', 15, 2, 'হস্তশিল্পের আলমারি', 'সংগ্রহশালা', [
+          'বাংলার হস্তশিল্প ও লোককথার বই সাজানো রয়েছে।'
+        ]);
+        addInEnt('plant', 1, 10, 'ঘরের গাছ', 'সবুজায়ন', [
+          'ঘরের কোণে রাখা সবুজ গাছ পরিবেশ সতেজ রেখেছে।'
+        ]);
+        addInEnt('plant', 16, 10, 'টবের গাছ', 'সবুজায়ন', [
+          'মাটির টবে লাগানো সতেজ গাছ।'
+        ]);
+
+        if (singleNpc) {
+          addInEnt('npc', 5, 6, singleNpc.name, singleNpc.role, singleNpc.lines);
+        }
+      }
+
+      function generateGazipurHouseInterior() {
+        buildInteriorLayout(0xffffff, null, 'গাজীপুর বাড়ি');
+
+        const addNpc = (tx, ty, name, role, lines) => {
+          interiorEntities.push({
+            id: `in_npc_${tx}_${ty}`,
+            type: 'npc',
+            kind: 'npc',
+            x: tx + 0.5,
+            y: ty + 0.5,
+            homeX: tx + 0.5,
+            homeY: ty + 0.5,
+            wanderTimer: 1.4 + ((tx + ty) % 4) * 0.5,
+            wanderVx: 0,
+            wanderVy: 0,
+            walkPhase: 0,
+            name,
+            role,
+            lines,
+            lineIdx: 0,
+            facing: 1,
+            solid: false,
+            colRadius: 0.28
+          });
+        };
+
+        addNpc(4, 6, 'তানজিম', 'আয়োজক', [
+          'তানজিম: "আসসালামু আলাইকুম ও স্বাগতম, শেরু! গাজীপুরের এই বাড়িতে নিজেকে একদম নিজের ঘর মনে করো। গরম চা আর পিঠা নাও!"',
+          'তানজিম: "আমাদের বারান্দা থেকে আম ও নিম গাছের ছায়াঘেরা উঠান দেখা যায়। যতক্ষণ খুশি বিশ্রাম নাও, শেরু!"',
+          'তানজিম: "মূল পথ ধরে দক্ষিণে গেলে বটতলা ঐতিহ্যবাহী ঘর, জামদানি তাঁতি কুটির, পদ্মা জেলের ঘর আর নকশিকাঁথা বসতবাড়ি পাবে!"'
+        ]);
+
+        addNpc(13, 4, 'জারিফ', 'স্থপতি', [
+          'জারিফ: "স্বাগতম শেরু! ২৩.৯৪৮৯° উত্তর, ৯০.৩৬৮৩° পূর্ব স্থানাঙ্কে খোলামেলা বারান্দা ও টেরাকোটা ছোঁয়ায় এই গাজীপুর বাড়িটি সাজানো হয়েছে।"',
+          'জারিফ: "ঢাকার কোলাহল আর ভাওয়ালের সবুজ শালবনের মাঝখানে গাজীপুর আধুনিকতা ও গ্রামীণ ঐতিহ্যের মেলবন্ধন।"',
+          'জারিফ: "ইটের সীমানা প্রাচীর ও ছাদের পানির ট্যাংক এখানকার চেনা আবাসিক স্থাপত্যের বৈশিষ্ট্য!"'
+        ]);
+
+        addNpc(13, 9, 'জাওয়াদ', 'শিল্পী', [
+          'জাওয়াদ: "হ্যালো শেরু! সাদা স্যুটে দারুণ লাগছে! আমি sheru_bhai_BD-এর সোনালি ধানক্ষেত আর কাঠের নৌকার ছবি আঁকছি।"',
+          'জাওয়াদ: "বসার ঘরের লাল-সোনালি শতরঞ্জি বাংলার ঐতিহ্যবাহী নকশিকাঁথার গল্প থেকে অনুপ্রাণিত।"',
+          'জাওয়াদ: "চারটি টেরাকোটা স্মৃতিস্তম্ভে প্রদীপ জ্বালিয়েছ? মাটির প্রদীপের আলো আমার রঙের জগতে প্রাণ আনে!"'
+        ]);
+      }
+
+      function generateBangladeshWorld() {
+        const rand = mulberry32(2026);
+        for (let y = 0; y < MAP_H; y++) {
+          for (let x = 0; x < MAP_W; x++) {
+            const distCenter = Math.hypot(x - 48, y - 49);
+            const wave = Math.sin(x * 0.14) * 3 + Math.cos(y * 0.12) * 3;
+            const riverX = 55 + Math.sin(y * 0.08) * 7;
+
+            if (y > 83 + wave * 0.4 || x < 4 || x > 91 || y < 4) {
+              setTile(x, y, T.RIVER);
+              biomeMap[y * MAP_W + x] = 0;
+            } else if (y > 77 + wave * 0.4) {
+              setTile(x, y, T.CHAR_SAND);
+              biomeMap[y * MAP_W + x] = 0;
+            } else if (Math.abs(x - riverX) < 3.4) {
+              setTile(x, y, T.RIVER);
+              biomeMap[y * MAP_W + x] = 2;
+            } else if (Math.abs(x - riverX) < 4.7) {
+              setTile(x, y, T.CHAR_SAND);
+              biomeMap[y * MAP_W + x] = 2;
+            } else if (x > 64 && y < 40) {
+              biomeMap[y * MAP_W + x] = 3;
+              const isNorthSouthAisle = (x % 6 === 0) || (x === 74) || (x === 84);
+              setTile(x, y, (!isNorthSouthAisle && y % 3 === 0 && rand() > 0.22) ? T.TEA_BUSH : T.GREEN_PLAIN);
+            } else if (x > 63 && y >= 40) {
+              biomeMap[y * MAP_W + x] = 0;
+              if (rand() < 0.22) setTile(x, y, T.RIVER);
+              else if (rand() < 0.16) setTile(x, y, T.PALM_TREE);
+              else setTile(x, y, T.WATER_PADDY);
+            } else if (distCenter < 24 && x < 44) {
+              biomeMap[y * MAP_W + x] = 4;
+              const r = rand();
+              if (r < 0.06) setTile(x, y, T.BANYAN_TREE);
+              else if (r < 0.14) setTile(x, y, T.PALM_TREE);
+              else setTile(x, y, T.GREEN_PLAIN);
+            } else {
+              biomeMap[y * MAP_W + x] = 1;
+              const r = rand();
+              if (r < 0.28) setTile(x, y, T.RIPE_PADDY);
+              else if (r < 0.46) setTile(x, y, T.WATER_PADDY);
+              else if (r < 0.51) setTile(x, y, T.PALM_TREE);
+              else setTile(x, y, T.GREEN_PLAIN);
+            }
+          }
+        }
+
+        const huts = [
+          [26, 44], [32, 43], [25, 52], [33, 52]
+        ];
+        for (const [hx, hy] of huts) {
+          for (let dy = 0; dy < 3; dy++) {
+            for (let dx = 0; dx < 4; dx++) {
+              setTile(hx + dx, hy + dy, dy === 0 ? T.TIN_ROOF : T.MUD_WALL);
+            }
+          }
+          setTile(hx + 1, hy + 2, T.HUT_DOOR);
+        }
+
+        const carvePath = (x0, y0, x1, y1) => {
+          let cx = x0, cy = y0;
+          while (cx !== x1 || cy !== y1) {
+            const cur = getTile(cx, cy);
+            setTile(cx, cy, cur === T.RIVER ? T.BAMBOO_SHAKO : T.MUD_PATH);
+            if (Math.abs(x1 - cx) > Math.abs(y1 - cy)) cx += Math.sign(x1 - cx);
+            else cy += Math.sign(y1 - cy);
+          }
+        };
+        carvePath(30, 49, 48, 49);
+        carvePath(48, 49, 48, 22);
+        carvePath(48, 22, 86, 22);
+        carvePath(48, 49, 86, 49);
+        carvePath(48, 49, 48, 80);
+
+        // North-south connecting lanes & bamboo Shako bridges on the right side of the world
+        for (let y = 14; y <= 72; y++) {
+          const tA = getTile(74, y);
+          setTile(74, y, tA === T.RIVER ? T.BAMBOO_SHAKO : T.MUD_PATH);
+          const tB = getTile(85, y);
+          setTile(85, y, tB === T.RIVER ? T.BAMBOO_SHAKO : T.MUD_PATH);
+        }
+        carvePath(74, 34, 85, 34);
+        carvePath(74, 64, 85, 64);
+
+        // Clear exit lanes in front of hut_1 (26,44) and hut_3 (25,52)
+        for (let y = 47; y <= 49; y++) {
+          for (let x = 26; x <= 28; x++) {
+            setTile(x, y, y === 49 ? T.MUD_PATH : T.GREEN_PLAIN);
+          }
+        }
+        for (let y = 55; y <= 57; y++) {
+          for (let x = 25; x <= 27; x++) {
+            setTile(x, y, T.GREEN_PLAIN);
+          }
+        }
+        carvePath(26, 56, 30, 49);
+
+        const gx0 = 36, gy0 = 24, gx1 = 47, gy1 = 34;
+        for (let y = gy0 - 1; y <= gy1 + 2; y++) {
+          for (let x = gx0 - 1; x <= gx1 + 1; x++) {
+            biomeMap[y * MAP_W + x] = 5;
+            if (x >= gx0 && x <= gx1 && y >= gy0 && y <= gy1) {
+              setTile(x, y, T.COURTYARD_PAVE);
+            } else if (isSolid(getTile(x, y))) {
+              setTile(x, y, T.GREEN_PLAIN);
+            }
+          }
+        }
+        for (let x = gx0; x <= gx1; x++) {
+          setTile(x, gy0, T.COMPOUND_WALL);
+          setTile(x, gy1, T.COMPOUND_WALL);
+        }
+        for (let y = gy0; y <= gy1; y++) {
+          setTile(gx0, y, T.COMPOUND_WALL);
+          setTile(gx1, y, T.COMPOUND_WALL);
+        }
+        setTile(41, gy1, T.IRON_GATE);
+        setTile(42, gy1, T.IRON_GATE);
+        carvePath(42, gy1 + 1, 48, 36);
+
+        for (let y = 26; y <= 29; y++) {
+          for (let x = 38; x <= 45; x++) {
+            setTile(x, y, y <= 27 ? T.HOUSE_ROOF : T.HOUSE_FACADE);
+          }
+        }
+        setTile(41, 29, T.HOUSE_VERANDA);
+        setTile(42, 29, T.HOUSE_VERANDA);
+
+        setTile(37, 26, T.PALM_TREE);
+        setTile(46, 26, T.PALM_TREE);
+
+        for (let gy = 44; gy <= 46; gy++) {
+          setTile(51, gy, T.GHAT_STEPS);
+          setTile(52, gy, T.GHAT_STEPS);
+        }
+
+        for (let dy = -2; dy <= 2; dy++) {
+          for (let dx = -2; dx <= 2; dx++) {
+            const t = getTile(48 + dx, 49 + dy);
+            if (isSolid(t)) setTile(48 + dx, 49 + dy, T.GREEN_PLAIN);
+          }
+        }
+
+        const addEnt = (type, tx, ty, kind, text, tag = 'অন্বেষণ', extra = {}) => {
+          if (type !== 'boat' && isSolid(getTile(tx, ty))) setTile(tx, ty, T.GREEN_PLAIN);
+          entities.push({
+            id: `w_${type}_${tx}_${ty}`,
+            type,
+            kind,
+            x: tx + 0.5,
+            y: ty + 0.5,
+            homeX: tx + 0.5,
+            homeY: ty + 0.5,
+            wanderTimer: 1.4 + ((tx + ty) % 5) * 0.55,
+            wanderVx: 0,
+            wanderVy: 0,
+            walkPhase: 0,
+            text,
+            tag,
+            active: false,
+            collected: false,
+            ...extra
+          });
+        };
+
+        // Four interactive Gram Bangla village house doorways
+        addEnt('door', 27, 46, 'hut_door_marker', 'বটতলা ঐতিহ্যবাহী ঘর — দরজার কাছে গেলে বা [E] চাপলে ভেতরে প্রবেশ করা যাবে।', 'বটতলা ঐতিহ্যবাহী ঘর', { houseId: 'hut_1' });
+        addEnt('door', 33, 45, 'hut_door_marker', 'জামদানি তাঁতি কুটির — দরজার কাছে গেলে বা [E] চাপলে ভেতরে প্রবেশ করা যাবে।', 'জামদানি তাঁতি কুটির', { houseId: 'hut_2' });
+        addEnt('door', 26, 54, 'hut_door_marker', 'পদ্মা জেলের ঘর — দরজার কাছে গেলে বা [E] চাপলে ভেতরে প্রবেশ করা যাবে।', 'পদ্মা জেলের ঘর', { houseId: 'hut_3' });
+        addEnt('door', 34, 54, 'hut_door_marker', 'নকশিকাঁথা বসতবাড়ি — দরজার কাছে গেলে বা [E] চাপলে ভেতরে প্রবেশ করা যাবে।', 'নকশিকাঁথা বসতবাড়ি', { houseId: 'hut_4' });
+
+        addEnt('boat', 54, 44, 'nouka', 'নদীঘাটের পাশে রঙিন কাঠের নৌকা পদ্মা পাড়ি দেওয়ার অপেক্ষায় দুলছে।', 'পদ্মার নৌকা');
+        addEnt('boat', 56, 25, 'nouka', 'পাটের বস্তা ও মাটির হাঁড়ি বোঝাই সওদাগরি নৌকা।', 'সওদাগরি নৌকা');
+        addEnt('boat', 72, 62, 'nouka', 'হাওরের শাপলা ফুলের মাঝে শান্ত ডিঙি নৌকা।', 'হাওরের ডিঙি');
+
+        addEnt('sign', 28, 49, 'stall', 'গ্রামের হাটবাজার: তাজা ইলিশ মাছ, পাকা ফজলি আম, মুড়ি আর বাঁশের ঝুড়ি!', 'গ্রামের হাট');
+        addEnt('npc', 31, 48, 'villager', 'দাদী আমেনা: "স্বাগতম শেরু! বটগাছের ছায়ায় জিরিয়ে নাও। ৪টি টেরাকোটা স্মৃতিস্তম্ভে আলো জ্বালো আর ১৭টি সোনালি আঁটি সংগ্রহ করো!"', 'বটতলার প্রবীণ');
+        addEnt('npc', 50, 45, 'boatman', 'মাঝি করিম: "ভাটিয়ালির গান শোনো! পূর্ব দিকে বাঁশের সাঁকো পেরিয়ে গেলে সিলেটের চা বাগান ও হাওর পাবে।"', 'মাঝি করিম');
+        addEnt('npc', 74, 24, 'villager', 'চা শ্রমিক রিনা: "সিলেটে স্বাগতম! সবুজ চা বাগানের সকালের মিষ্টি হাওয়ায় প্রাণ জুড়িয়ে নাও।"', 'সিলেটের চা শ্রমিক');
+
+        addEnt('sign', 46, 48, 'signpost', '← গ্রাম বাংলা (বটতলা)  |  ↑ গাজীপুর বাড়ি ও সিলেট সড়ক  |  → পদ্মা ঘাট', 'সাইনবোর্ড');
+        addEnt('sign', 43, 35, 'signpost', 'গাজীপুর আবাসিক প্রাঙ্গণ (২৩.৯৪৮৯° উত্তর, ৯০.৩৬৮৩° পূর্ব) — গাজীপুর সদর / বোর্ড বাজার, ঢাকার উত্তরে।', 'গাজীপুর ফলক');
+        addEnt('sign', 47, 78, 'signpost', 'কক্সবাজার সোনালি সৈকত: যেখানে বালুকাময় তটরেখা বঙ্গোপসাগরে মিশেছে।', 'সৈকত নির্দেশক');
+
+        addEnt('sign', 38, 32, 'mango_tree', 'গাজীপুরের পাকা উঠান ছায়া দেওয়া আম ও নিম গাছ।', 'উঠানের গাছ');
+        addEnt('sign', 45, 32, 'mango_tree', 'পূর্ব সীমানা প্রাচীরের ধারে সবুজ নিম ও কাঁঠাল গাছ।', 'উঠানের গাছ');
+        addEnt('door', 41, 29, 'door_marker', 'গাজীপুর বাড়ির সামনের দরজা — দরজায় পা রাখো বা [E] চেপে ভেতরে ঢোকো।', 'গাজীপুর বাড়িতে প্রবেশ');
+        addEnt('npc', 39, 30, 'villager', 'তত্ত্বাবধায়ক রফিক: "স্বাগতম! সামনের বারান্দার দরজা দিয়ে গাজীপুর বাড়িতে ঢোকো—ভেতরে তানজিম, জারিফ ও জাওয়াদ আছে!"', 'প্রাঙ্গণ তত্ত্বাবধায়ক');
+
+        addEnt('monument', 37, 47, 'monument', 'গ্রাম বাংলার টেরাকোটা স্মৃতিস্তম্ভ প্রজ্বলিত! মাটির প্রদীপের উষ্ণ আলোয় গ্রাম আলোকিত।', 'টেরাকোটা স্মৃতিস্তম্ভ');
+        addEnt('monument', 82, 16, 'monument', 'সিলেট পাহাড়ের স্মৃতিস্তম্ভ প্রজ্বলিত! সবুজ চা বাগান সোনালি আভায় ঝলমল করছে।', 'টেরাকোটা স্মৃতিস্তম্ভ');
+        addEnt('monument', 81, 56, 'monument', 'হাওর ও সুন্দরবন স্মৃতিস্তম্ভ প্রজ্বলিত! বদ্বীপের জলধারা আনন্দে মুখর।', 'টেরাকোটা স্মৃতিস্তম্ভ');
+        addEnt('monument', 48, 82, 'monument', 'বঙ্গোপসাগর উপকূলীয় স্মৃতিস্তম্ভ প্রজ্বলিত! সাগরের বাতাসে প্রদীপের আলো ছড়িয়ে পড়ছে।', 'টেরাকোটা স্মৃতিস্তম্ভ');
+
+        const chestSpots = [
+          [21, 44, 'কাঠের সিন্দুকের ভেতরে: তাঁতের জামদানি শাড়ি ও একটি সোনালি ফসলের আঁটি!'],
+          [16, 20, 'নারকেল বাগানের পাশে: পিতলের পানদানি ও একটি সোনালি আঁটি!'],
+          [86, 28, 'সিলেটের চা ঝোপের আড়ালে: প্রথম পাতার চায়ের কৌটা ও একটি সোনালি আঁটি!'],
+          [84, 70, 'সুন্দরবনের কাছে: খাঁটি সুন্দরবনের মধু ও একটি সোনালি আঁটি!'],
+          [24, 79, 'বালুকাময় তীরে: শাঁখ ও একটি সোনালি আঁটি!']
+        ];
+        chestSpots.forEach(([cx, cy, msg]) => addEnt('chest', cx, cy, 'chest', msg, 'গ্রামের সিন্দুক'));
+
+        const sheafSpots = [
+          [43, 45], [32, 57], [22, 32], [38, 18],
+          [66, 15], [84, 22], [68, 34], [74, 52],
+          [78, 66], [58, 76], [36, 74], [18, 60],
+          [29, 47], [35, 46], [28, 55], [74, 28], [85, 58]
+        ];
+        sheafSpots.forEach(([gx, gy]) => addEnt('sheaf', gx, gy, 'sheaf', '', 'সোনালি আঁটি'));
+      }
+
+      generateBangladeshWorld();
+      generateGazipurHouseInterior();
+
+      // =========================================================================
+      // 3. PLAYER, BROWN DOG & GAME STATE
+      // =========================================================================
+      const player = {
+        name: 'Sheru',
+        x: clampMapX(48.5),
+        y: clampMapY(49.5),
+        z: 0,
+        vz: 0,
+        radius: 0.25,
+        speed: 5.4,
+        facingAngle: 0,
+        walkTimer: 0,
+        sheaves: 0,
+        monuments: 0,
+        chests: 0
+      };
+
+      const brownDog = {
+        x: clampMapX(player.x - 0.75),
+        y: clampMapY(player.y + 0.35),
+        z: 0,
+        vz: 0,
+        facingAngle: 0,
+        walkTimer: 0
+      };
+
+      let currentZone = 'world';
+      let transitionCooldown = 0;
+      let cameraMode = 'follow';
+      let camYaw = 0.45;
+      let camPitch = 0.72;
+      let camDistance = 11.5;
+
+      const keys = {};
+      let dialogTimer = null;
+
+      function updateHudStats() {
+        document.getElementById('stat-sheaves').textContent = `Sheaves: ${player.sheaves}/${TOTAL_SHEAVES}`;
+        document.getElementById('stat-monuments').textContent = `Monuments: ${player.monuments}/4`;
+        document.getElementById('stat-chests').textContent = `Chests: ${player.chests}/5`;
+      }
+
+      function showMessage(tag, text, duration = 4400) {
+        const safeDuration = Math.min(Number.isFinite(duration) ? duration : 4400, 5000);
+        const box = document.getElementById('dialog');
+        document.getElementById('dialog-tag').textContent = tag;
+        document.getElementById('dialog-text').textContent = text;
+        box.classList.add('show');
+        clearTimeout(dialogTimer);
+        dialogTimer = setTimeout(() => box.classList.remove('show'), safeDuration);
+      }
+
+      function triggerJump() {
+        if (player.z <= 0.001 && player.vz === 0) {
+          player.vz = JUMP_VELOCITY;
+          if (brownDog.z <= 0.001 && brownDog.vz === 0) {
+            brownDog.vz = JUMP_VELOCITY * 0.92;
+          }
+        }
+      }
+
+      // =========================================================================
+      // 4. THREE.JS SCENE, STATIC INSTANCED POOLS & DISTANCE CULLING
+      // =========================================================================
+      const canvas = document.getElementById('game-canvas');
+      let renderer;
+      try {
+        renderer = new THREE.WebGLRenderer({
+          canvas,
+          antialias: false,
+          powerPreference: 'high-performance'
+        });
+      } catch (err) {
+        showMessage('ওয়েবজিএল বিজ্ঞপ্তি', 'এই ডিভাইসে থ্রিডি ওয়েবজিএল চালু করা যায়নি।', 5000);
+        return;
+      }
+
+      // Cap pixel ratio at 1.5 to prevent heavy fragment overhead on high-DPI displays
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+      renderer.setSize(window.innerWidth, window.innerHeight, false);
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.BasicShadowMap;
+      renderer.outputEncoding = THREE.sRGBEncoding;
+
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x5bb8d6);
+      scene.fog = new THREE.FogExp2(0x7cc8dc, 0.015);
+
+      const camera = new THREE.PerspectiveCamera(52, window.innerWidth / window.innerHeight, 0.2, 95);
+
+      // Lightweight lighting: HemisphereLight + single clamped DirectionalLight (1024x1024)
+      const hemiLight = new THREE.HemisphereLight(0xdff6ff, 0x2c5e2e, 0.92);
+      scene.add(hemiLight);
+
+      const dirLight = new THREE.DirectionalLight(0xfff4d6, 0.95);
+      dirLight.castShadow = true;
+      dirLight.shadow.mapSize.width = 1024;
+      dirLight.shadow.mapSize.height = 1024;
+      dirLight.shadow.camera.near = 2;
+      dirLight.shadow.camera.far = 75;
+      const dFrustum = 18;
+      dirLight.shadow.camera.left = -dFrustum;
+      dirLight.shadow.camera.right = dFrustum;
+      dirLight.shadow.camera.top = dFrustum;
+      dirLight.shadow.camera.bottom = -dFrustum;
+      scene.add(dirLight);
+      scene.add(dirLight.target);
+
+      const worldGroup = new THREE.Group();
+      const houseGroup = new THREE.Group();
+      houseGroup.visible = false;
+      scene.add(worldGroup);
+      scene.add(houseGroup);
+
+      function makeTileCanvasTexture(drawFn) {
+        const c = document.createElement('canvas');
+        c.width = 24;
+        c.height = 24;
+        const g = c.getContext('2d');
+        drawFn(g);
+        const tex = new THREE.CanvasTexture(c);
+        tex.encoding = THREE.sRGBEncoding;
+        tex.magFilter = THREE.NearestFilter;
+        tex.minFilter = THREE.LinearMipmapLinearFilter;
+        return tex;
+      }
+
+      const textures = {
+        grass: makeTileCanvasTexture((g) => {
+          const r = mulberry32(101);
+          g.fillStyle = '#238636';
+          g.fillRect(0, 0, 24, 24);
+          for (let i = 0; i < 40; i++) {
+            g.fillStyle = r() > 0.5 ? '#2ea043' : '#1b6b2c';
+            g.fillRect((r() * 24) | 0, (r() * 24) | 0, 2, 2);
+          }
+        }),
+        sand: makeTileCanvasTexture((g) => {
+          const r = mulberry32(202);
+          g.fillStyle = '#e6c27a';
+          g.fillRect(0, 0, 24, 24);
+          for (let i = 0; i < 36; i++) {
+            g.fillStyle = r() > 0.5 ? '#f5dca8' : '#cfa355';
+            g.fillRect((r() * 24) | 0, (r() * 24) | 0, 2, 2);
+          }
+        }),
+        paddyRipe: makeTileCanvasTexture((g) => {
+          g.fillStyle = '#4d7c0f';
+          g.fillRect(0, 0, 24, 24);
+          for (let x = 2; x < 24; x += 6) {
+            g.fillStyle = '#eab308';
+            g.fillRect(x, 3, 2, 18);
+            g.fillStyle = '#fde047';
+            g.fillRect(x + 2, 5, 2, 4);
+            g.fillRect(x - 1, 12, 2, 4);
+          }
+        }),
+        paddyWater: makeTileCanvasTexture((g) => {
+          g.fillStyle = '#1b6b52';
+          g.fillRect(0, 0, 24, 24);
+          for (let y = 4; y < 24; y += 8) {
+            g.fillStyle = '#38bdf8';
+            g.fillRect(0, y, 24, 2);
+            for (let x = 2; x < 24; x += 6) {
+              g.fillStyle = '#4ade80';
+              g.fillRect(x, y - 3, 2, 3);
+            }
+          }
+        }),
+        mudPath: makeTileCanvasTexture((g) => {
+          const r = mulberry32(303);
+          g.fillStyle = '#b07246';
+          g.fillRect(0, 0, 24, 24);
+          for (let i = 0; i < 42; i++) {
+            g.fillStyle = r() > 0.5 ? '#c7885a' : '#8f5832';
+            g.fillRect((r() * 24) | 0, (r() * 24) | 0, 2, 2);
+          }
+        }),
+        courtyard: makeTileCanvasTexture((g) => {
+          g.fillStyle = '#cbd5e1';
+          g.fillRect(0, 0, 24, 24);
+          g.strokeStyle = '#94a3b8';
+          g.strokeRect(0.5, 0.5, 23, 23);
+        }),
+        terrazzo: makeTileCanvasTexture((g) => {
+          g.fillStyle = '#e2e8f0';
+          g.fillRect(0, 0, 24, 24);
+          g.strokeStyle = '#cbd5e1';
+          g.strokeRect(0.5, 0.5, 23, 23);
+          g.fillStyle = '#94a3b8';
+          g.fillRect(5, 6, 2, 2);
+          g.fillStyle = '#b45309';
+          g.fillRect(16, 10, 2, 2);
+        }),
+        rug: makeTileCanvasTexture((g) => {
+          g.fillStyle = '#991b1b';
+          g.fillRect(0, 0, 24, 24);
+          g.fillStyle = '#dc2626';
+          g.fillRect(2, 2, 20, 20);
+          g.fillStyle = '#facc15';
+          g.fillRect(5, 5, 14, 14);
+          g.fillStyle = '#15803d';
+          g.fillRect(7, 7, 10, 10);
+        })
+      };
+
+      const mats = {
+        grass: new THREE.MeshLambertMaterial({ map: textures.grass }),
+        sand: new THREE.MeshLambertMaterial({ map: textures.sand }),
+        paddyRipe: new THREE.MeshLambertMaterial({ map: textures.paddyRipe }),
+        paddyWater: new THREE.MeshLambertMaterial({ map: textures.paddyWater }),
+        mudPath: new THREE.MeshLambertMaterial({ map: textures.mudPath }),
+        courtyard: new THREE.MeshLambertMaterial({ map: textures.courtyard }),
+        water: new THREE.MeshLambertMaterial({ color: 0x147a88 }),
+        bridge: new THREE.MeshLambertMaterial({ color: 0xb47b18 }),
+        ghat: new THREE.MeshLambertMaterial({ color: 0xc2410c }),
+        teaBush: new THREE.MeshLambertMaterial({ color: 0x22a64c }),
+        trunk: new THREE.MeshLambertMaterial({ color: 0x6b3e1c }),
+        palmLeaf: new THREE.MeshLambertMaterial({ color: 0x1e8e3e }),
+        banyanLeaf: new THREE.MeshLambertMaterial({ color: 0x176b2c }),
+        tinRoof: new THREE.MeshLambertMaterial({ color: 0x7c8fa6 }),
+        mudWall: new THREE.MeshLambertMaterial({ color: 0xd6b88d }),
+        doorWood: new THREE.MeshLambertMaterial({ color: 0x78350f }),
+        compoundWall: new THREE.MeshLambertMaterial({ color: 0xb91c1c }),
+        houseFacade: new THREE.MeshLambertMaterial({ color: 0xfef3c7 }),
+        houseRoof: new THREE.MeshLambertMaterial({ color: 0xcbd5e1 }),
+        inWall: new THREE.MeshLambertMaterial({ color: 0xfef3c7 }),
+        inTrim: new THREE.MeshLambertMaterial({ color: 0x78350f }),
+        inFloor: new THREE.MeshLambertMaterial({ map: textures.terrazzo }),
+        inRug: new THREE.MeshLambertMaterial({ map: textures.rug }),
+        inExit: new THREE.MeshLambertMaterial({ color: 0xd97706 }),
+        inArch: new THREE.MeshLambertMaterial({ color: 0x9a3412 })
+      };
+
+      // Shared geometries & preallocated scratch objects for zero-allocation hot loops
+      const sharedBoxGeo = new THREE.BoxGeometry(1, 1, 1);
+      const dummyObj = new THREE.Object3D();
+      const zeroScaleVec = new THREE.Vector3(0, 0, 0);
+      const tempCamLook = new THREE.Vector3();
+      const tempDesiredCamPos = new THREE.Vector3();
+
+      // Static instanced pool registry for distance culling without mutating static matrices
+      const staticInstancePools = [];
+
+      function createStaticInstancedPool(parentGroup, mat, records, castShadowFlag) {
+        if (!records || records.length === 0) return null;
+        const mesh = new THREE.InstancedMesh(sharedBoxGeo, mat, records.length);
+        mesh.castShadow = castShadowFlag;
+        mesh.receiveShadow = false;
+        mesh.frustumCulled = false;
+
+        for (let i = 0; i < records.length; i++) {
+          const r = records[i];
+          dummyObj.position.set(r.px, r.py, r.pz);
+          dummyObj.scale.set(r.sx, r.sy, r.sz);
+          dummyObj.rotation.set(0, 0, 0);
+          dummyObj.updateMatrix();
+          mesh.setMatrixAt(i, dummyObj.matrix);
+        }
+        // Static buffer: uploaded once and locked against per-frame re-upload
+        mesh.instanceMatrix.needsUpdate = true;
+        parentGroup.add(mesh);
+
+        const pool = {
+          mesh,
+          records,
+          lastCenterX: Infinity,
+          lastCenterY: Infinity,
+          visibleFlags: new Uint8Array(records.length).fill(1)
+        };
+        staticInstancePools.push(pool);
+        return pool;
+      }
+
+      // Cull static instances outside CULL_RADIUS only when player moves > 2.5 tiles
+      function updateStaticInstanceCulling(centerX, centerY, force = false) {
+        for (let p = 0; p < staticInstancePools.length; p++) {
+          const pool = staticInstancePools[p];
+          if (!force && Math.hypot(centerX - pool.lastCenterX, centerY - pool.lastCenterY) < 2.5) {
+            continue;
+          }
+          pool.lastCenterX = centerX;
+          pool.lastCenterY = centerY;
+
+          let anyChanged = false;
+          const recs = pool.records;
+          const flags = pool.visibleFlags;
+
+          for (let i = 0; i < recs.length; i++) {
+            const r = recs[i];
+            const dx = r.px - centerX;
+            const dz = r.pz - centerY;
+            const shouldShow = (dx * dx + dz * dz) <= CULL_RADIUS_SQ ? 1 : 0;
+
+            if (flags[i] !== shouldShow) {
+              flags[i] = shouldShow;
+              anyChanged = true;
+              dummyObj.position.set(r.px, r.py, r.pz);
+              dummyObj.rotation.set(0, 0, 0);
+              if (shouldShow) {
+                dummyObj.scale.set(r.sx, r.sy, r.sz);
+              } else {
+                dummyObj.scale.copy(zeroScaleVec);
+              }
+              dummyObj.updateMatrix();
+              pool.mesh.setMatrixAt(i, dummyObj.matrix);
+            }
+          }
+
+          if (anyChanged) {
+            pool.mesh.instanceMatrix.needsUpdate = true;
+          }
+        }
+      }
+
+      function buildOutdoor3DWorld() {
+        const byMat = new Map();
+        const pushBox = (mat, px, py, pz, sx, sy, sz) => {
+          let list = byMat.get(mat);
+          if (!list) {
+            list = [];
+            byMat.set(mat, list);
+          }
+          list.push({ px, py, pz, sx, sy, sz });
+        };
+
+        for (let y = 0; y < MAP_H; y++) {
+          for (let x = 0; x < MAP_W; x++) {
+            const t = getTile(x, y);
+            const wx = x + 0.5;
+            const wz = y + 0.5;
+
+            if (t === T.RIVER || t === T.RIVER_ALT) {
+              pushBox(mats.sand, wx, -0.35, wz, 1, 0.2, 1);
+              pushBox(mats.water, wx, -0.14, wz, 1, 0.14, 1);
+            } else if (t === T.CHAR_SAND) {
+              pushBox(mats.sand, wx, -0.05, wz, 1, 0.2, 1);
+            } else if (t === T.RIPE_PADDY) {
+              pushBox(mats.paddyRipe, wx, -0.04, wz, 1, 0.22, 1);
+            } else if (t === T.WATER_PADDY) {
+              pushBox(mats.paddyWater, wx, -0.06, wz, 1, 0.2, 1);
+            } else if (t === T.MUD_PATH) {
+              pushBox(mats.mudPath, wx, -0.02, wz, 1, 0.24, 1);
+            } else if (t === T.BAMBOO_SHAKO) {
+              pushBox(mats.water, wx, -0.15, wz, 1, 0.14, 1);
+              pushBox(mats.bridge, wx, 0.08, wz, 0.92, 0.14, 0.96);
+            } else if (t === T.GHAT_STEPS) {
+              pushBox(mats.ghat, wx, 0.02, wz, 1, 0.24, 1);
+            } else if (t === T.COURTYARD_PAVE || t === T.IRON_GATE || t === T.HOUSE_VERANDA) {
+              pushBox(mats.courtyard, wx, 0.01, wz, 1, 0.24, 1);
+              if (t === T.IRON_GATE) {
+                pushBox(mats.compoundWall, wx - 0.42, 0.7, wz, 0.14, 1.4, 0.3);
+                pushBox(mats.compoundWall, wx + 0.42, 0.7, wz, 0.14, 1.4, 0.3);
+              }
+            } else if (t === T.HUT_DOOR) {
+              pushBox(mats.grass, wx, -0.05, wz, 1, 0.2, 1);
+              pushBox(mats.doorWood, wx, 0.55, wz, 0.7, 1.1, 0.25);
+            } else {
+              pushBox(mats.grass, wx, -0.05, wz, 1, 0.2, 1);
+            }
+
+            if (t === T.TEA_BUSH) {
+              pushBox(mats.teaBush, wx, 0.38, wz, 0.85, 0.65, 0.85);
+            } else if (t === T.PALM_TREE) {
+              pushBox(mats.trunk, wx, 0.95, wz, 0.26, 1.8, 0.26);
+              pushBox(mats.palmLeaf, wx, 1.95, wz, 1.35, 0.35, 1.35);
+            } else if (t === T.BANYAN_TREE) {
+              pushBox(mats.trunk, wx, 0.85, wz, 0.45, 1.6, 0.45);
+              pushBox(mats.banyanLeaf, wx, 1.85, wz, 1.75, 0.85, 1.75);
+            } else if (t === T.MUD_WALL) {
+              pushBox(mats.mudWall, wx, 0.6, wz, 0.96, 1.15, 0.96);
+            } else if (t === T.TIN_ROOF) {
+              pushBox(mats.mudWall, wx, 0.5, wz, 0.96, 0.9, 0.96);
+              pushBox(mats.tinRoof, wx, 1.08, wz, 1.08, 0.22, 1.08);
+            } else if (t === T.COMPOUND_WALL) {
+              pushBox(mats.compoundWall, wx, 0.72, wz, 0.96, 1.35, 0.96);
+            } else if (t === T.HOUSE_FACADE) {
+              pushBox(mats.houseFacade, wx, 1.1, wz, 0.98, 2.1, 0.98);
+            } else if (t === T.HOUSE_ROOF) {
+              pushBox(mats.houseFacade, wx, 1.1, wz, 0.98, 2.1, 0.98);
+              pushBox(mats.houseRoof, wx, 2.25, wz, 1.04, 0.25, 1.04);
+            }
+          }
+        }
+
+        for (const [mat, list] of byMat.entries()) {
+          const casts = (
+            mat === mats.trunk ||
+            mat === mats.palmLeaf ||
+            mat === mats.banyanLeaf ||
+            mat === mats.tinRoof ||
+            mat === mats.compoundWall ||
+            mat === mats.houseFacade ||
+            mat === mats.houseRoof
+          );
+          createStaticInstancedPool(worldGroup, mat, list, casts);
+        }
+
+        // Rooftop water tank on Gazipur House
+        const tankBody = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.45, 0.45, 0.9, 10),
+          new THREE.MeshLambertMaterial({ color: 0x1e293b })
+        );
+        tankBody.position.set(44.5, 2.82, 26.8);
+        worldGroup.add(tankBody);
+
+        // Glowing doorway beacons on Gazipur House veranda & village huts
+        const doorBeacon = new THREE.Mesh(
+          new THREE.BoxGeometry(1.4, 0.08, 0.6),
+          new THREE.MeshBasicMaterial({ color: 0xfacc15 })
+        );
+        doorBeacon.position.set(HOUSE_DOOR_OUT.x, 0.14, HOUSE_DOOR_OUT.y);
+        worldGroup.add(doorBeacon);
+
+        for (const vh of VILLAGE_HOUSES) {
+          const hutBeacon = new THREE.Mesh(
+            new THREE.BoxGeometry(0.9, 0.07, 0.45),
+            new THREE.MeshBasicMaterial({ color: 0xf59e0b })
+          );
+          hutBeacon.position.set(vh.doorX, 0.12, vh.doorY);
+          worldGroup.add(hutBeacon);
+        }
+      }
+
+      function rebuildInterior3DMesh(rugTintHex) {
+        while (houseGroup.children.length > 0) {
+          houseGroup.remove(houseGroup.children[0]);
+        }
+
+        const wallList = [];
+        const trimList = [];
+        const floorList = [];
+        const rugList = [];
+        const exitList = [];
+        const archList = [];
+
+        for (let y = 0; y < IN_H; y++) {
+          for (let x = 0; x < IN_W; x++) {
+            const t = interiorMap[y * IN_W + x];
+            const wx = x + 0.5;
+            const wz = y + 0.5;
+
+            if (t === T.IN_WALL) {
+              wallList.push({ px: wx, py: 1.2, pz: wz, sx: 1, sy: 2.4, sz: 1 });
+              trimList.push({ px: wx, py: 0.11, pz: wz, sx: 1.02, sy: 0.22, sz: 1.02 });
+            } else if (t === T.IN_RUG) {
+              floorList.push({ px: wx, py: -0.1, pz: wz, sx: 1, sy: 0.2, sz: 1 });
+              rugList.push({ px: wx, py: 0.02, pz: wz, sx: 1, sy: 0.04, sz: 1 });
+            } else if (t === T.IN_EXIT) {
+              exitList.push({ px: wx, py: 0.03, pz: wz, sx: 1, sy: 0.06, sz: 1 });
+            } else if (t === T.IN_ARCH) {
+              archList.push({ px: wx, py: 0.01, pz: wz, sx: 1, sy: 0.18, sz: 1 });
+            } else {
+              floorList.push({ px: wx, py: -0.1, pz: wz, sx: 1, sy: 0.2, sz: 1 });
+            }
+          }
+        }
+
+        if (rugTintHex !== undefined) {
+          mats.inRug.color.setHex(rugTintHex);
+        } else {
+          mats.inRug.color.setHex(0xffffff);
+        }
+
+        createStaticInstancedPool(houseGroup, mats.inWall, wallList, true);
+        createStaticInstancedPool(houseGroup, mats.inTrim, trimList, false);
+        createStaticInstancedPool(houseGroup, mats.inFloor, floorList, false);
+        createStaticInstancedPool(houseGroup, mats.inRug, rugList, false);
+        createStaticInstancedPool(houseGroup, mats.inExit, exitList, false);
+        createStaticInstancedPool(houseGroup, mats.inArch, archList, false);
+
+        for (const ent of interiorEntities) {
+          const vis = createEntityVisual(ent);
+          houseGroup.add(vis);
+          entityVisualMap.set(ent.id, vis);
+        }
+
+        const houseLight = new THREE.PointLight(0xffdf9e, 1.0, 22);
+        houseLight.position.set(9, 2.1, 7);
+        houseGroup.add(houseLight);
+      }
+
+      // Sheru (White Lion in White Suit with Sunglasses & Gold Chain)
+      function createSheruMesh() {
+        const root = new THREE.Group();
+
+        const whiteFurMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
+        const suitMat = new THREE.MeshLambertMaterial({ color: 0xf8fafc });
+        const shadowMat = new THREE.MeshLambertMaterial({ color: 0xcbd5e1 });
+        const darkMat = new THREE.MeshLambertMaterial({ color: 0x111827 });
+        const goldMat = new THREE.MeshLambertMaterial({ color: 0xfacc15 });
+
+        const leftLeg = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.32, 0.16), suitMat);
+        leftLeg.position.set(-0.11, 0.16, 0);
+        leftLeg.castShadow = true;
+        root.add(leftLeg);
+
+        const rightLeg = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.32, 0.16), suitMat);
+        rightLeg.position.set(0.11, 0.16, 0);
+        rightLeg.castShadow = true;
+        root.add(rightLeg);
+
+        const torso = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.44, 0.24), suitMat);
+        torso.position.set(0, 0.52, 0);
+        torso.castShadow = true;
+        root.add(torso);
+
+        const chain = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.22, 0.26), goldMat);
+        chain.position.set(0, 0.56, 0.01);
+        root.add(chain);
+
+        const leftArm = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.34, 0.14), suitMat);
+        leftArm.position.set(-0.28, 0.54, 0);
+        root.add(leftArm);
+
+        const rightArm = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.34, 0.14), suitMat);
+        rightArm.position.set(0.28, 0.54, 0);
+        root.add(rightArm);
+
+        const mane = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.52, 0.34), whiteFurMat);
+        mane.position.set(0, 0.96, 0.02);
+        mane.castShadow = true;
+        root.add(mane);
+
+        const snout = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.18, 0.14), shadowMat);
+        snout.position.set(0, 0.9, 0.22);
+        root.add(snout);
+
+        const nose = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.07, 0.06), darkMat);
+        nose.position.set(0, 0.96, 0.29);
+        root.add(nose);
+
+        const shades = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.11, 0.08), darkMat);
+        shades.position.set(0, 1.03, 0.2);
+        root.add(shades);
+
+        const earL = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.12, 0.1), whiteFurMat);
+        earL.position.set(-0.2, 1.24, 0.04);
+        const earR = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.12, 0.1), whiteFurMat);
+        earR.position.set(0.2, 1.24, 0.04);
+        root.add(earL, earR);
+
+        const tail = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 0.32), whiteFurMat);
+        tail.position.set(0, 0.44, -0.24);
+        root.add(tail);
+
+        return { root, leftLeg, rightLeg, leftArm, rightArm, tail };
+      }
+
+      // Brown Dog Companion
+      function createBrownDogMesh() {
+        const root = new THREE.Group();
+        const furMat = new THREE.MeshLambertMaterial({ color: 0x7c3f1d });
+        const darkMat = new THREE.MeshLambertMaterial({ color: 0x542912 });
+        const noseMat = new THREE.MeshLambertMaterial({ color: 0x1e1b18 });
+        const tongueMat = new THREE.MeshLambertMaterial({ color: 0xfb7185 });
+
+        const body = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.24, 0.48), furMat);
+        body.position.set(0, 0.28, 0);
+        body.castShadow = true;
+        root.add(body);
+
+        const head = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.24, 0.26), furMat);
+        head.position.set(0, 0.44, 0.26);
+        root.add(head);
+
+        const earL = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.16, 0.1), darkMat);
+        earL.position.set(-0.14, 0.43, 0.24);
+        const earR = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.16, 0.1), darkMat);
+        earR.position.set(0.14, 0.43, 0.24);
+        root.add(earL, earR);
+
+        const nose = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.06, 0.06), noseMat);
+        nose.position.set(0, 0.44, 0.4);
+        root.add(nose);
+
+        const tongue = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.04, 0.08), tongueMat);
+        tongue.position.set(0, 0.36, 0.36);
+        root.add(tongue);
+
+        const legGeo = new THREE.BoxGeometry(0.08, 0.18, 0.08);
+        const fl = new THREE.Mesh(legGeo, darkMat); fl.position.set(-0.09, 0.09, 0.16);
+        const fr = new THREE.Mesh(legGeo, darkMat); fr.position.set(0.09, 0.09, 0.16);
+        const bl = new THREE.Mesh(legGeo, darkMat); bl.position.set(-0.09, 0.09, -0.16);
+        const br = new THREE.Mesh(legGeo, darkMat); br.position.set(0.09, 0.09, -0.16);
+        root.add(fl, fr, bl, br);
+
+        const tail = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.22, 0.07), darkMat);
+        tail.position.set(0, 0.44, -0.26);
+        tail.rotation.x = -0.4;
+        root.add(tail);
+
+        return { root, fl, fr, bl, br, tail };
+      }
+
+      // Dynamic Entity Meshes (boats, chests, monuments, sheaves, NPCs, furniture)
+      function createEntityVisual(ent) {
+        const g = new THREE.Group();
+        g.position.set(ent.x, 0, ent.y);
+
+        if (ent.kind === 'nouka') {
+          const hull = new THREE.Mesh(
+            new THREE.BoxGeometry(0.85, 0.28, 1.65),
+            new THREE.MeshLambertMaterial({ color: 0x78350f })
+          );
+          hull.position.y = 0.02;
+          const canopy = new THREE.Mesh(
+            new THREE.BoxGeometry(0.68, 0.28, 0.75),
+            new THREE.MeshLambertMaterial({ color: 0xeab308 })
+          );
+          canopy.position.set(0, 0.26, 0);
+          g.add(hull, canopy);
+        } else if (ent.kind === 'stall') {
+          const postGeo = new THREE.CylinderGeometry(0.05, 0.05, 1.3, 6);
+          const postMat = new THREE.MeshLambertMaterial({ color: 0x78350f });
+          [[-0.45, -0.35], [0.45, -0.35], [-0.45, 0.35], [0.45, 0.35]].forEach(([px, pz]) => {
+            const p = new THREE.Mesh(postGeo, postMat);
+            p.position.set(px, 0.65, pz);
+            g.add(p);
+          });
+          const counter = new THREE.Mesh(
+            new THREE.BoxGeometry(1.05, 0.5, 0.75),
+            new THREE.MeshLambertMaterial({ color: 0xb45309 })
+          );
+          counter.position.y = 0.25;
+          const roof = new THREE.Mesh(
+            new THREE.BoxGeometry(1.22, 0.14, 0.95),
+            new THREE.MeshLambertMaterial({ color: 0xdc2626 })
+          );
+          roof.position.y = 1.32;
+          g.add(counter, roof);
+        } else if (ent.kind === 'signpost') {
+          const post = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.05, 0.06, 1.05, 6),
+            new THREE.MeshLambertMaterial({ color: 0x854d0e })
+          );
+          post.position.y = 0.52;
+          const board = new THREE.Mesh(
+            new THREE.BoxGeometry(0.76, 0.34, 0.08),
+            new THREE.MeshLambertMaterial({ color: 0xfacc15 })
+          );
+          board.position.set(0, 0.85, 0);
+          g.add(post, board);
+        } else if (ent.kind === 'mango_tree') {
+          const trunk = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.16, 0.22, 1.2, 6),
+            mats.trunk
+          );
+          trunk.position.y = 0.6;
+          const crown = new THREE.Mesh(
+            new THREE.DodecahedronGeometry(0.85, 0),
+            new THREE.MeshLambertMaterial({ color: 0x16a34a })
+          );
+          crown.position.y = 1.55;
+          crown.castShadow = true;
+          g.add(trunk, crown);
+        } else if (ent.kind === 'monument') {
+          const base = new THREE.Mesh(
+            new THREE.BoxGeometry(0.95, 0.25, 0.95),
+            new THREE.MeshLambertMaterial({ color: 0x7c2d12 })
+          );
+          base.position.y = 0.125;
+          const tower = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.28, 0.42, 1.25, 6),
+            new THREE.MeshLambertMaterial({ color: 0xc2410c })
+          );
+          tower.position.y = 0.85;
+          tower.castShadow = true;
+          const lampMat = new THREE.MeshBasicMaterial({ color: 0x451a03 });
+          const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.18, 8, 8), lampMat);
+          lamp.position.y = 1.62;
+          g.add(base, tower, lamp);
+          g.userData.lampMat = lampMat;
+        } else if (ent.kind === 'chest') {
+          const box = new THREE.Mesh(
+            new THREE.BoxGeometry(0.68, 0.46, 0.48),
+            new THREE.MeshLambertMaterial({ color: 0x92400e })
+          );
+          box.position.y = 0.23;
+          const lid = new THREE.Mesh(
+            new THREE.BoxGeometry(0.7, 0.14, 0.5),
+            new THREE.MeshLambertMaterial({ color: 0xb45309 })
+          );
+          lid.position.set(0, 0.5, 0);
+          g.add(box, lid);
+          g.userData.lid = lid;
+        } else if (ent.kind === 'sheaf') {
+          const sheaf = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.16, 0.22, 0.68, 6),
+            new THREE.MeshBasicMaterial({ color: 0xfacc15 })
+          );
+          sheaf.position.y = 0.48;
+          g.add(sheaf);
+          g.userData.spinMesh = sheaf;
+        } else if (ent.kind === 'npc' || ent.kind === 'boatman' || ent.kind === 'villager') {
+          const outfitColor =
+            ent.name === 'তানজিম' ? 0x047857 :
+            ent.name === 'জারিফ' ? 0x1d4ed8 :
+            ent.name === 'জাওয়াদ' ? 0xdb2777 :
+            ent.name === 'চাচা রহিম' ? 0x15803d :
+            ent.name === 'বিবি সালমা' ? 0x9333ea :
+            ent.name === 'নূর মাঝি' ? 0x0284c7 :
+            ent.name === 'আপা রোকেয়া' ? 0xe11d48 :
+            ent.kind === 'boatman' ? 0x0f766e : 0xf8fafc;
+          const legMat = new THREE.MeshLambertMaterial({ color: 0x1e293b });
+          const legL = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.24, 0.14), legMat);
+          legL.position.set(-0.09, 0.12, 0);
+          const legR = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.24, 0.14), legMat);
+          legR.position.set(0.09, 0.12, 0);
+          const body = new THREE.Mesh(
+            new THREE.BoxGeometry(0.42, 0.54, 0.28),
+            new THREE.MeshLambertMaterial({ color: outfitColor })
+          );
+          body.position.y = 0.44;
+          const head = new THREE.Mesh(
+            new THREE.BoxGeometry(0.32, 0.32, 0.32),
+            new THREE.MeshLambertMaterial({ color: 0xe0a978 })
+          );
+          head.position.y = 0.88;
+          const hair = new THREE.Mesh(
+            new THREE.BoxGeometry(0.35, 0.14, 0.35),
+            new THREE.MeshLambertMaterial({ color: 0x1e293b })
+          );
+          hair.position.y = 1.06;
+          g.add(legL, legR, body, head, hair);
+          g.userData.legL = legL;
+          g.userData.legR = legR;
+        } else if (ent.kind === 'sofa') {
+          const base = new THREE.Mesh(
+            new THREE.BoxGeometry(1.1, 0.42, 0.62),
+            new THREE.MeshLambertMaterial({ color: 0x5c3818 })
+          );
+          base.position.y = 0.21;
+          const back = new THREE.Mesh(
+            new THREE.BoxGeometry(1.1, 0.56, 0.18),
+            new THREE.MeshLambertMaterial({ color: 0xdc2626 })
+          );
+          back.position.set(0, 0.45, -0.22);
+          g.add(base, back);
+        } else if (ent.kind === 'table') {
+          const top = new THREE.Mesh(
+            new THREE.BoxGeometry(1.05, 0.1, 0.75),
+            new THREE.MeshLambertMaterial({ color: 0xb45309 })
+          );
+          top.position.y = 0.58;
+          const leg = new THREE.Mesh(
+            new THREE.BoxGeometry(0.24, 0.54, 0.24),
+            new THREE.MeshLambertMaterial({ color: 0x78350f })
+          );
+          leg.position.y = 0.27;
+          const cup = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.08, 0.06, 0.12, 6),
+            new THREE.MeshLambertMaterial({ color: 0xf8fafc })
+          );
+          cup.position.set(-0.22, 0.68, 0.05);
+          g.add(top, leg, cup);
+        } else if (ent.kind === 'shelf') {
+          const frame = new THREE.Mesh(
+            new THREE.BoxGeometry(0.95, 1.45, 0.38),
+            new THREE.MeshLambertMaterial({ color: 0x5c3818 })
+          );
+          frame.position.y = 0.725;
+          const book = new THREE.Mesh(
+            new THREE.BoxGeometry(0.7, 0.2, 0.24),
+            new THREE.MeshLambertMaterial({ color: 0xeab308 })
+          );
+          book.position.set(0, 0.95, 0.04);
+          g.add(frame, book);
+        } else if (ent.kind === 'plant') {
+          const pot = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.22, 0.16, 0.36, 8),
+            new THREE.MeshLambertMaterial({ color: 0xc2410c })
+          );
+          pot.position.y = 0.18;
+          const bush = new THREE.Mesh(
+            new THREE.DodecahedronGeometry(0.36, 0),
+            new THREE.MeshLambertMaterial({ color: 0x22c55e })
+          );
+          bush.position.y = 0.58;
+          g.add(pot, bush);
+        }
+
+        return g;
+      }
+
+      const entityVisualMap = new Map();
+      const dynamicWorldEnts = [];
+
+      buildOutdoor3DWorld();
+      rebuildInterior3DMesh();
+      updateStaticInstanceCulling(player.x, player.y, true);
+
+      for (const ent of entities) {
+        if (ent.kind === 'door_marker' || ent.kind === 'hut_door_marker') continue;
+        const vis = createEntityVisual(ent);
+        worldGroup.add(vis);
+        entityVisualMap.set(ent.id, vis);
+        dynamicWorldEnts.push({ ent, vis });
+      }
+
+      const sheruRig = createSheruMesh();
+      const dogRig = createBrownDogMesh();
+      scene.add(sheruRig.root);
+      scene.add(dogRig.root);
+
+      // =========================================================================
+      // 5. ZONE TRANSITIONS, INTERACTION & COLLISION
+      // =========================================================================
+      function switchZone(targetZone, villageHouse = null) {
+        if (transitionCooldown > 0 || (currentZone === targetZone && activeVillageHouse === villageHouse)) return;
+        transitionCooldown = 0.55;
+        const veil = document.getElementById('fade-veil');
+        veil.classList.add('active');
+        setTimeout(() => veil.classList.remove('active'), 220);
+
+        currentZone = targetZone;
+        if (targetZone === 'house') {
+          activeVillageHouse = null;
+          generateGazipurHouseInterior();
+          rebuildInterior3DMesh();
+
+          worldGroup.visible = false;
+          houseGroup.visible = true;
+          scene.background.setHex(0x1c1917);
+          scene.fog.color.setHex(0x1c1917);
+          scene.fog.density = 0.025;
+
+          player.x = 5.0;
+          player.y = 11.2;
+          player.z = 0;
+          player.vz = 0;
+          brownDog.x = player.x - 0.65;
+          brownDog.y = player.y + 0.25;
+          brownDog.z = 0;
+          brownDog.vz = 0;
+          document.getElementById('ui-legend').textContent = '★ Inside Gazipur House • Walk South to Exit';
+          showMessage('গাজীপুর বাড়ির ভেতরে', 'স্বাগতম শেরু! ঘরের ভেতরে হাঁটো এবং তানজিম, জারিফ ও জাওয়াদের সাথে কথা বলো।', 4800);
+        } else if (targetZone === 'village_house' && villageHouse) {
+          activeVillageHouse = villageHouse;
+          buildInteriorLayout(villageHouse.rugHex, villageHouse.npc, villageHouse.name);
+          rebuildInterior3DMesh(villageHouse.rugHex);
+
+          worldGroup.visible = false;
+          houseGroup.visible = true;
+          scene.background.setHex(villageHouse.bgHex);
+          scene.fog.color.setHex(villageHouse.bgHex);
+          scene.fog.density = 0.025;
+
+          player.x = 5.0;
+          player.y = 11.2;
+          player.z = 0;
+          player.vz = 0;
+          brownDog.x = player.x - 0.65;
+          brownDog.y = player.y + 0.25;
+          brownDog.z = 0;
+          brownDog.vz = 0;
+          document.getElementById('ui-legend').textContent = `★ ${villageHouse.name} • Walk South to Exit`;
+          showMessage(villageHouse.name, `${villageHouse.name}-এ স্বাগতম শেরু! ভেতরে ${villageHouse.npc.name} আছেন।`, 4200);
+        } else {
+          const prevHouse = activeVillageHouse;
+          activeVillageHouse = null;
+          houseGroup.visible = false;
+          worldGroup.visible = true;
+          scene.background.setHex(0x5bb8d6);
+          scene.fog.color.setHex(0x7cc8dc);
+          scene.fog.density = 0.015;
+
+          if (prevHouse) {
+            player.x = clampMapX(prevHouse.exitX);
+            player.y = clampMapY(prevHouse.exitY);
+          } else {
+            player.x = clampMapX(HOUSE_EXIT_OUT.x);
+            player.y = clampMapY(HOUSE_EXIT_OUT.y);
+          }
+          player.z = 0;
+          player.vz = 0;
+          brownDog.x = clampMapX(player.x - 0.65);
+          brownDog.y = clampMapY(player.y + 0.25);
+          brownDog.z = 0;
+          brownDog.vz = 0;
+          updateStaticInstanceCulling(player.x, player.y, true);
+          document.getElementById('ui-legend').textContent = '★ Gold/Crimson: Gazipur House (23.95°N)';
+          showMessage(prevHouse ? prevHouse.name : 'গাজীপুর উঠান', 'শেরু বাইরে খোলা আকাশের নিচে ফিরে এসেছে।', 2600);
+        }
+      }
+
+      function interactWithEntity(ent) {
+        if (!ent) return;
+        if (currentZone === 'house' || currentZone === 'village_house') {
+          const line = ent.lines[ent.lineIdx % ent.lines.length];
+          ent.lineIdx++;
+          const badge = ent.role ? `${ent.name} (${ent.role})` : ent.name;
+          showMessage(badge, line, 5000);
+          return;
+        }
+        if (ent.type === 'door') {
+          if (ent.houseId) {
+            const found = VILLAGE_HOUSES.find((h) => h.id === ent.houseId);
+            if (found) switchZone('village_house', found);
+          } else {
+            switchZone('house');
+          }
+          return;
+        }
+        if (ent.type === 'chest') {
+          if (!ent.active) {
+            ent.active = true;
+            player.chests++;
+            updateHudStats();
+            const vis = entityVisualMap.get(ent.id);
+            if (vis && vis.userData.lid) {
+              vis.userData.lid.position.y = 0.66;
+              vis.userData.lid.rotation.x = -0.65;
+            }
+            showMessage(ent.tag, `${ent.text} (${player.chests}/5 সিন্দুক)`);
+          } else {
+            showMessage('খালি সিন্দুক', 'এই কাঠের সিন্দুকটি আগেই খোলা হয়েছে।', 2000);
+          }
+        } else if (ent.type === 'monument') {
+          if (!ent.active) {
+            ent.active = true;
+            player.monuments++;
+            updateHudStats();
+            const vis = entityVisualMap.get(ent.id);
+            if (vis && vis.userData.lampMat) {
+              vis.userData.lampMat.color.setHex(0xfef08a);
+            }
+            if (player.monuments === 4 && player.sheaves === TOTAL_SHEAVES) {
+              showMessage('✦ sheru_bhai_BD উৎসব ✦', `৪টি টেরাকোটা স্মৃতিস্তম্ভ প্রজ্বলিত এবং সব ${TOTAL_SHEAVES}টি সোনালি আঁটি সংগৃহীত!`, 5000);
+            } else {
+              showMessage(ent.tag, `${ent.text} (${player.monuments}/4 স্মৃতিস্তম্ভ)`);
+            }
+          } else {
+            showMessage('প্রজ্বলিত স্মৃতিস্তম্ভ', 'টেরাকোটা স্মৃতিস্তম্ভে মাটির প্রদীপের আলো জ্বলছে।', 2200);
+          }
+        } else {
+          showMessage(ent.tag, ent.text, 5000);
+        }
+      }
+
+      function interactWithWorld() {
+        const isIndoor = currentZone === 'house' || currentZone === 'village_house';
+        const activeList = isIndoor ? interiorEntities : entities;
+        let closest = null;
+        let bestDist = 2.15;
+        for (let i = 0; i < activeList.length; i++) {
+          const ent = activeList[i];
+          if (ent.collected) continue;
+          const d = Math.hypot(ent.x - player.x, ent.y - player.y);
+          if (d < bestDist) {
+            bestDist = d;
+            closest = ent;
+          }
+        }
+        if (!closest) {
+          const fallbackMsg = isIndoor
+            ? 'কাছাকাছি গিয়ে [E] বা [Enter] চাপো অথবা ক্লিক করে কথা বলো।'
+            : 'কাছে কিছু নেই। গ্রামবাসীদের সাথে কথা বলো, নৌকা দেখো, সিন্দুক খোলো বা ঘরে প্রবেশ করো।';
+          showMessage(player.name, fallbackMsg, 2400);
+          return;
+        }
+        interactWithEntity(closest);
+      }
+
+      function toggleCameraMode() {
+        cameraMode = cameraMode === 'follow' ? 'overview' : 'follow';
+        const btn = document.getElementById('cam-toggle-btn');
+        if (btn) btn.textContent = cameraMode === 'follow' ? 'Cam: Follow' : 'Cam: High';
+      }
+
+      window.addEventListener('keydown', (e) => {
+        keys[e.code] = true;
+        if (e.code === 'Space') {
+          e.preventDefault();
+          triggerJump();
+        } else if (e.code === 'KeyE' || e.code === 'Enter') {
+          e.preventDefault();
+          interactWithWorld();
+        } else if (e.code === 'KeyC') {
+          toggleCameraMode();
+        }
+      });
+      window.addEventListener('keyup', (e) => {
+        keys[e.code] = false;
+      });
+
+      document.getElementById('cam-toggle-btn').addEventListener('click', toggleCameraMode);
+
+      document.querySelectorAll('[data-key]').forEach((btn) => {
+        const code = btn.dataset.key;
+        const press = (e) => {
+          e.preventDefault();
+          keys[code] = true;
+          btn.classList.add('active');
+          if (code === 'Space') triggerJump();
+          if (code === 'KeyE') interactWithWorld();
+        };
+        const release = (e) => {
+          e.preventDefault();
+          keys[code] = false;
+          btn.classList.remove('active');
+        };
+        btn.addEventListener('touchstart', press, { passive: false });
+        btn.addEventListener('touchend', release, { passive: false });
+        btn.addEventListener('mousedown', press);
+        btn.addEventListener('mouseup', release);
+        btn.addEventListener('mouseleave', release);
+      });
+
+      const raycaster = new THREE.Raycaster();
+      const pointerNDC = new THREE.Vector2();
+      let isDragging = false;
+      let dragMoved = false;
+      let prevPointerX = 0;
+      let prevPointerY = 0;
+
+      canvas.addEventListener('pointerdown', (e) => {
+        isDragging = true;
+        dragMoved = false;
+        prevPointerX = e.clientX;
+        prevPointerY = e.clientY;
+      });
+
+      window.addEventListener('pointermove', (e) => {
+        if (!isDragging) return;
+        const dx = e.clientX - prevPointerX;
+        const dy = e.clientY - prevPointerY;
+        if (Math.abs(dx) + Math.abs(dy) > 4) dragMoved = true;
+        prevPointerX = e.clientX;
+        prevPointerY = e.clientY;
+        camYaw -= dx * 0.0065;
+        camPitch = Math.max(0.32, Math.min(1.25, camPitch + dy * 0.005));
+      });
+
+      window.addEventListener('pointerup', (e) => {
+        if (!isDragging) return;
+        isDragging = false;
+        if (dragMoved) return;
+
+        const rect = canvas.getBoundingClientRect();
+        pointerNDC.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+        pointerNDC.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+        raycaster.setFromCamera(pointerNDC, camera);
+
+        const isIndoor = currentZone === 'house' || currentZone === 'village_house';
+        const activeList = isIndoor ? interiorEntities : entities;
+        let pickedEnt = null;
+        let closestRayDist = Infinity;
+
+        for (let i = 0; i < activeList.length; i++) {
+          const ent = activeList[i];
+          if (ent.collected) continue;
+          const vis = entityVisualMap.get(ent.id);
+          if (!vis || !vis.visible) continue;
+          const hits = raycaster.intersectObject(vis, true);
+          if (hits.length > 0 && hits[0].distance < closestRayDist) {
+            closestRayDist = hits[0].distance;
+            pickedEnt = ent;
+          }
+        }
+
+        if (pickedEnt) {
+          if (Math.hypot(pickedEnt.x - player.x, pickedEnt.y - player.y) < 3.4) {
+            interactWithEntity(pickedEnt);
+          } else {
+            showMessage(pickedEnt.name || pickedEnt.tag || 'চিহ্ন', 'কাছে গিয়ে ইন্টারঅ্যাক্ট করো!', 1800);
+          }
+        }
+      });
+
+      // =========================================================================
+      // 6. COLLISION & ZERO-ALLOCATION SIMULATION UPDATE
+      // =========================================================================
+      function getActiveTile(tx, ty) {
+        if (currentZone === 'house' || currentZone === 'village_house') {
+          if (tx < 0 || tx >= IN_W || ty < 0 || ty >= IN_H) return T.IN_WALL;
+          return interiorMap[ty * IN_W + tx];
+        }
+        return getTile(tx, ty);
+      }
+
+      function canMoveTo(nx, ny, customRadius) {
+        const isIndoor = currentZone === 'house' || currentZone === 'village_house';
+        const r = customRadius !== undefined ? customRadius : (isIndoor ? 0.22 : player.radius);
+        const cornersX0 = nx - r;
+        const cornersX1 = nx + r;
+        const cornersY0 = ny - r * 0.5;
+        const cornersY1 = ny + r * 0.7;
+
+        if (
+          isSolid(getActiveTile(Math.floor(cornersX0), Math.floor(cornersY0))) ||
+          isSolid(getActiveTile(Math.floor(cornersX1), Math.floor(cornersY0))) ||
+          isSolid(getActiveTile(Math.floor(cornersX0), Math.floor(cornersY1))) ||
+          isSolid(getActiveTile(Math.floor(cornersX1), Math.floor(cornersY1)))
+        ) {
+          return false;
+        }
+
+        if (isIndoor) {
+          for (let i = 0; i < interiorEntities.length; i++) {
+            const ent = interiorEntities[i];
+            const entR = ent.colRadius || (ent.solid ? 0.36 : 0.28);
+            if (Math.hypot(nx - ent.x, ny - ent.y) < r + entR) return false;
+          }
+        }
+        return true;
+      }
+
+      function updateNpcWandering(list, dt, allowOutdoorSolidCheck) {
+        for (let i = 0; i < list.length; i++) {
+          const ent = list[i];
+          if (ent.type !== 'npc' && ent.type !== 'villager' && ent.type !== 'boatman') continue;
+
+          const vis = entityVisualMap.get(ent.id);
+          const distToPlayer = Math.hypot(ent.x - player.x, ent.y - player.y);
+
+          // Polite conversation pause facing Sheru when nearby
+          if (distToPlayer < 2.35) {
+            ent.wanderVx = 0;
+            ent.wanderVy = 0;
+            ent.walkPhase = 0;
+            if (vis) {
+              vis.rotation.y = Math.atan2(player.x - ent.x, player.y - ent.y);
+              if (vis.userData.legL) vis.userData.legL.rotation.x = 0;
+              if (vis.userData.legR) vis.userData.legR.rotation.x = 0;
+            }
+            continue;
+          }
+
+          ent.wanderTimer -= dt;
+          if (ent.wanderTimer <= 0) {
+            if (ent.wanderVx !== 0 || ent.wanderVy !== 0) {
+              ent.wanderVx = 0;
+              ent.wanderVy = 0;
+              ent.wanderTimer = 1.1 + ((i * 7) % 5) * 0.45;
+            } else {
+              const angle = ((i * 2.17 + ent.wanderTimer * 3.1) % (Math.PI * 2));
+              const speed = 0.78;
+              ent.wanderVx = Math.cos(angle) * speed;
+              ent.wanderVy = Math.sin(angle) * speed;
+              ent.wanderTimer = 0.9 + ((i * 3) % 4) * 0.35;
+            }
+          }
+
+          if (ent.wanderVx !== 0 || ent.wanderVy !== 0) {
+            const nx = ent.x + ent.wanderVx * dt;
+            const ny = ent.y + ent.wanderVy * dt;
+            const bounded = Math.hypot(nx - ent.homeX, ny - ent.homeY) <= 1.45;
+            const ok = bounded && (allowOutdoorSolidCheck ? canMoveTo(nx, ny, 0.24) : !isSolid(getActiveTile(Math.floor(nx), Math.floor(ny))));
+
+            if (ok) {
+              ent.x = nx;
+              ent.y = ny;
+              ent.walkPhase += dt * 8.0;
+            } else {
+              ent.wanderVx = -ent.wanderVx * 0.6;
+              ent.wanderVy = -ent.wanderVy * 0.6;
+            }
+          } else {
+            ent.walkPhase = 0;
+          }
+
+          if (vis) {
+            vis.position.set(ent.x, 0, ent.y);
+            if (ent.wanderVx !== 0 || ent.wanderVy !== 0) {
+              vis.rotation.y = Math.atan2(ent.wanderVx, ent.wanderVy);
+            }
+            const swing = ent.walkPhase > 0 ? Math.sin(ent.walkPhase) * 0.45 : 0;
+            if (vis.userData.legL) vis.userData.legL.rotation.x = swing;
+            if (vis.userData.legR) vis.userData.legR.rotation.x = -swing;
+          }
+        }
+      }
+
+      function update(dt, timeSec) {
+        if (transitionCooldown > 0) transitionCooldown = Math.max(0, transitionCooldown - dt);
+
+        let inX = 0, inY = 0;
+        if (keys['KeyW'] || keys['ArrowUp']) inY -= 1;
+        if (keys['KeyS'] || keys['ArrowDown']) inY += 1;
+        if (keys['KeyA'] || keys['ArrowLeft']) inX -= 1;
+        if (keys['KeyD'] || keys['ArrowRight']) inX += 1;
+
+        const sprint = (keys['ShiftLeft'] || keys['ShiftRight']) ? 1.55 : 1.0;
+
+        if (inX !== 0 || inY !== 0) {
+          const forwardX = -Math.sin(camYaw);
+          const forwardZ = -Math.cos(camYaw);
+          const rightX = Math.cos(camYaw);
+          const rightZ = -Math.sin(camYaw);
+
+          let moveX = rightX * inX - forwardX * inY;
+          let moveZ = rightZ * inX - forwardZ * inY;
+          const len = Math.hypot(moveX, moveZ) || 1;
+          moveX /= len;
+          moveZ /= len;
+
+          player.facingAngle = Math.atan2(moveX, moveZ);
+
+          const stepDist = player.speed * sprint * dt;
+          const steps = stepDist > 0.08 ? Math.ceil(stepDist / 0.08) : 1;
+          const subDx = (moveX * stepDist) / steps;
+          const subDy = (moveZ * stepDist) / steps;
+
+          for (let s = 0; s < steps; s++) {
+            if (canMoveTo(player.x + subDx, player.y)) player.x += subDx;
+            if (canMoveTo(player.x, player.y + subDy)) player.y += subDy;
+          }
+
+          if (currentZone === 'world') {
+            player.x = clampMapX(player.x);
+            player.y = clampMapY(player.y);
+          }
+
+          player.walkTimer += dt * 9 * sprint;
+        } else {
+          player.walkTimer = 0;
+        }
+
+        // Vertical jump physics (z / vz) for Sheru
+        if (player.z > 0 || player.vz !== 0) {
+          player.z += player.vz * dt;
+          player.vz -= GRAVITY * dt;
+          if (player.z <= 0) {
+            player.z = 0;
+            player.vz = 0;
+          }
+        }
+
+        // Brown dog follows Sheru smoothly
+        const targetX = player.x - Math.sin(player.facingAngle) * 0.72;
+        const targetY = player.y - Math.cos(player.facingAngle) * 0.72;
+        const dxDog = targetX - brownDog.x;
+        const dyDog = targetY - brownDog.y;
+        const distDog = Math.hypot(dxDog, dyDog);
+
+        if (distDog > 0.18) {
+          const dogSpeed = Math.max(player.speed * sprint, distDog * 5.4);
+          const dogStep = Math.min(distDog, dogSpeed * dt);
+          const dSteps = dogStep > 0.08 ? Math.ceil(dogStep / 0.08) : 1;
+          const subDogX = ((dxDog / distDog) * dogStep) / dSteps;
+          const subDogY = ((dyDog / distDog) * dogStep) / dSteps;
+
+          brownDog.facingAngle = Math.atan2(dxDog, dyDog);
+          for (let s = 0; s < dSteps; s++) {
+            if (canMoveTo(brownDog.x + subDogX, brownDog.y, 0.18)) brownDog.x += subDogX;
+            if (canMoveTo(brownDog.x, brownDog.y + subDogY, 0.18)) brownDog.y += subDogY;
+          }
+          if (currentZone === 'world') {
+            brownDog.x = clampMapX(brownDog.x);
+            brownDog.y = clampMapY(brownDog.y);
+          }
+          brownDog.walkTimer += dt * 10 * sprint;
+        } else {
+          brownDog.facingAngle = player.facingAngle;
+          brownDog.walkTimer = 0;
+        }
+
+        // Brown dog indoor corner recovery if stuck behind furniture/walls
+        if ((currentZone === 'house' || currentZone === 'village_house') && distDog > 1.85) {
+          const fallbackX = player.x - Math.sin(player.facingAngle) * 0.55;
+          const fallbackY = player.y - Math.cos(player.facingAngle) * 0.55;
+          if (canMoveTo(fallbackX, fallbackY, 0.18)) {
+            brownDog.x = fallbackX;
+            brownDog.y = fallbackY;
+          } else if (canMoveTo(player.x, player.y, 0.18)) {
+            brownDog.x = player.x;
+            brownDog.y = player.y;
+          }
+        }
+
+        // Vertical jump physics (z / vz) for Brown Dog companion
+        if (brownDog.z > 0 || brownDog.vz !== 0) {
+          brownDog.z += brownDog.vz * dt;
+          brownDog.vz -= GRAVITY * dt;
+          if (brownDog.z <= 0) {
+            brownDog.z = 0;
+            brownDog.vz = 0;
+          }
+        }
+
+        if (currentZone === 'world') {
+          updateStaticInstanceCulling(player.x, player.y, false);
+          updateNpcWandering(entities, dt, false);
+
+          if (Math.hypot(player.x - HOUSE_DOOR_OUT.x, player.y - HOUSE_DOOR_OUT.y) < 0.92) {
+            switchZone('house');
+          } else {
+            for (let v = 0; v < VILLAGE_HOUSES.length; v++) {
+              const vh = VILLAGE_HOUSES[v];
+              if (Math.hypot(player.x - vh.doorX, player.y - vh.doorY) < 0.92) {
+                switchZone('village_house', vh);
+                break;
+              }
+            }
+          }
+
+          for (let i = 0; i < entities.length; i++) {
+            const ent = entities[i];
+            if (!ent.collected && ent.type === 'sheaf') {
+              if (Math.hypot(ent.x - player.x, ent.y - player.y) < 0.78) {
+                ent.collected = true;
+                player.sheaves++;
+                updateHudStats();
+                const vis = entityVisualMap.get(ent.id);
+                if (vis) vis.visible = false;
+                if (player.sheaves === TOTAL_SHEAVES && player.monuments === 4) {
+                  showMessage('✦ sheru_bhai_BD উৎসব ✦', `সব ${TOTAL_SHEAVES}টি সোনালি আঁটি সংগৃহীত এবং ৪টি স্মৃতিস্তম্ভ প্রজ্বলিত!`, 5000);
+                } else {
+                  showMessage('সোনালি আঁটি!', `সোনালি আঁটি সংগ্রহ করা হয়েছে (${player.sheaves}/${TOTAL_SHEAVES})।`, 1900);
+                }
+              }
+            }
+          }
+        } else {
+          updateNpcWandering(interiorEntities, dt, true);
+          if (player.y >= 12.15 && player.x >= 4.0 && player.x <= 6.0) {
+            switchZone('world');
+          }
+        }
+
+        // Update Sheru & Brown Dog 3D character rigs
+        sheruRig.root.position.set(player.x, 0.06 + player.z, player.y);
+        sheruRig.root.rotation.y = player.facingAngle;
+        if (player.walkTimer > 0) {
+          const swing = Math.sin(player.walkTimer) * 0.55;
+          sheruRig.leftLeg.rotation.x = swing;
+          sheruRig.rightLeg.rotation.x = -swing;
+          sheruRig.leftArm.rotation.x = -swing * 0.7;
+          sheruRig.rightArm.rotation.x = swing * 0.7;
+          sheruRig.root.position.y = 0.06 + player.z + Math.abs(Math.cos(player.walkTimer)) * 0.05;
+        } else {
+          sheruRig.leftLeg.rotation.x = 0;
+          sheruRig.rightLeg.rotation.x = 0;
+          sheruRig.leftArm.rotation.x = 0;
+          sheruRig.rightArm.rotation.x = 0;
+          sheruRig.root.position.y = 0.06 + player.z + Math.sin(timeSec * 2.5) * 0.015;
+        }
+        sheruRig.tail.rotation.y = Math.sin(timeSec * 4) * 0.35;
+
+        dogRig.root.position.set(brownDog.x, 0.06 + brownDog.z, brownDog.y);
+        dogRig.root.rotation.y = brownDog.facingAngle;
+        if (brownDog.walkTimer > 0) {
+          const dSwing = Math.sin(brownDog.walkTimer) * 0.6;
+          dogRig.fl.rotation.x = dSwing;
+          dogRig.br.rotation.x = dSwing;
+          dogRig.fr.rotation.x = -dSwing;
+          dogRig.bl.rotation.x = -dSwing;
+        } else {
+          dogRig.fl.rotation.x = 0;
+          dogRig.br.rotation.x = 0;
+          dogRig.fr.rotation.x = 0;
+          dogRig.bl.rotation.x = 0;
+        }
+        dogRig.tail.rotation.z = Math.sin(timeSec * 10) * 0.45;
+
+        // Lightweight water material shimmer & nearby entity bobbing only
+        mats.water.color.setHSL(0.515 + Math.sin(timeSec * 1.6) * 0.008, 0.72, 0.31 + Math.cos(timeSec * 2.0) * 0.015);
+
+        if (currentZone === 'world') {
+          for (let i = 0; i < dynamicWorldEnts.length; i++) {
+            const { ent, vis } = dynamicWorldEnts[i];
+            if (ent.collected) continue;
+            const dx = ent.x - player.x;
+            const dy = ent.y - player.y;
+            const dSq = dx * dx + dy * dy;
+            const inRange = dSq <= CULL_RADIUS_SQ;
+            vis.visible = inRange;
+            if (!inRange || dSq > ANIM_RADIUS_SQ) continue;
+
+            if (ent.kind === 'sheaf' && vis.userData.spinMesh) {
+              vis.userData.spinMesh.rotation.y = timeSec * 2.4 + ent.x;
+              vis.userData.spinMesh.position.y = 0.48 + Math.sin(timeSec * 4 + ent.y) * 0.08;
+            } else if (ent.kind === 'nouka') {
+              vis.position.y = Math.sin(timeSec * 2.2 + ent.y) * 0.05;
+              vis.rotation.z = Math.sin(timeSec * 1.8 + ent.x) * 0.04;
+            }
+          }
+        }
+
+        // Clamp shadow light frustum tightly around player
+        dirLight.target.position.set(player.x, 0, player.y);
+        dirLight.position.set(player.x + 14, 24, player.y + 12);
+        dirLight.target.updateMatrixWorld();
+
+        // Update 3D Camera without allocating temporary vectors
+        const isIndoor = currentZone === 'house' || currentZone === 'village_house';
+        const dist = isIndoor
+          ? 7.2
+          : (cameraMode === 'overview' ? 19.5 : camDistance);
+        const pitch = isIndoor
+          ? 0.85
+          : (cameraMode === 'overview' ? 1.05 : camPitch);
+
+        const horizDist = Math.cos(pitch) * dist;
+        const vertDist = Math.sin(pitch) * dist;
+        tempDesiredCamPos.set(
+          player.x + Math.sin(camYaw) * horizDist,
+          Math.max(2.2, vertDist),
+          player.y + Math.cos(camYaw) * horizDist
+        );
+
+        camera.position.lerp(tempDesiredCamPos, 0.16);
+        tempCamLook.set(player.x, 0.75, player.y);
+        camera.lookAt(tempCamLook);
+
+        const tx = Math.floor(player.x);
+        const ty = Math.floor(player.y);
+        if (currentZone === 'house') {
+          document.getElementById('ui-coords').textContent = `Indoor (${tx}, ${ty}) • Gazipur House (23.95°N)`;
+        } else if (currentZone === 'village_house' && activeVillageHouse) {
+          document.getElementById('ui-coords').textContent = `Indoor (${tx}, ${ty}) • ${activeVillageHouse.name}`;
+        } else {
+          const bName = BIOME_NAMES[biomeMap[ty * MAP_W + tx] || 0];
+          document.getElementById('ui-coords').textContent = `X: ${tx}, Y: ${ty} • ${bName}`;
+        }
+      }
+
+      // =========================================================================
+      // 7. MINIMAP RENDERER & MAIN LOOP
+      // =========================================================================
+      const miniCanvas = document.getElementById('minimap');
+      const mctx = miniCanvas.getContext('2d');
+
+      const miniTerrain = document.createElement('canvas');
+      miniTerrain.width = MAP_W;
+      miniTerrain.height = MAP_H;
+      const mtctx = miniTerrain.getContext('2d');
+      const MINI_COLORS = {
+        [T.RIVER]: '#146c78',
+        [T.RIVER_ALT]: '#146c78',
+        [T.CHAR_SAND]: '#e6c27a',
+        [T.GREEN_PLAIN]: '#238636',
+        [T.RIPE_PADDY]: '#eab308',
+        [T.WATER_PADDY]: '#1b6b52',
+        [T.MUD_PATH]: '#b07246',
+        [T.BAMBOO_SHAKO]: '#d97706',
+        [T.GHAT_STEPS]: '#c2410c',
+        [T.TEA_BUSH]: '#16a34a',
+        [T.PALM_TREE]: '#15803d',
+        [T.BANYAN_TREE]: '#14532d',
+        [T.TIN_ROOF]: '#94a3b8',
+        [T.MUD_WALL]: '#d6b88d',
+        [T.HUT_DOOR]: '#7c2d12',
+        [T.TERRACOTTA_WALL]: '#9a3412',
+        [T.COMPOUND_WALL]: '#b91c1c',
+        [T.COURTYARD_PAVE]: '#cbd5e1',
+        [T.HOUSE_ROOF]: '#f8fafc',
+        [T.HOUSE_FACADE]: '#fef3c7',
+        [T.HOUSE_VERANDA]: '#e2e8f0',
+        [T.IRON_GATE]: '#facc15'
+      };
+      for (let y = 0; y < MAP_H; y++) {
+        for (let x = 0; x < MAP_W; x++) {
+          mtctx.fillStyle = MINI_COLORS[worldMap[y * MAP_W + x]] || '#238636';
+          mtctx.fillRect(x, y, 1, 1);
+        }
+      }
+
+      let minimapAccum = 0;
+      function renderMinimap(timeSec) {
+        if (currentZone === 'house' || currentZone === 'village_house') {
+          mctx.fillStyle = '#0a1612';
+          mctx.fillRect(0, 0, 96, 96);
+          const scaleX = 96 / IN_W;
+          const scaleY = 96 / IN_H;
+          for (let y = 0; y < IN_H; y++) {
+            for (let x = 0; x < IN_W; x++) {
+              const t = interiorMap[y * IN_W + x];
+              mctx.fillStyle = t === T.IN_WALL
+                ? '#78350f'
+                : t === T.IN_RUG
+                  ? '#dc2626'
+                  : t === T.IN_EXIT
+                    ? '#4ade80'
+                    : '#cbd5e1';
+              mctx.fillRect(Math.floor(x * scaleX), Math.floor(y * scaleY), Math.ceil(scaleX), Math.ceil(scaleY));
+            }
+          }
+          for (let i = 0; i < interiorEntities.length; i++) {
+            const ent = interiorEntities[i];
+            if (ent.type === 'npc') {
+              mctx.fillStyle = '#facc15';
+              mctx.fillRect(Math.floor(ent.x * scaleX) - 2, Math.floor(ent.y * scaleY) - 2, 4, 4);
+            }
+          }
+          mctx.fillStyle = '#a45a2a';
+          mctx.fillRect(Math.floor(brownDog.x * scaleX) - 1, Math.floor(brownDog.y * scaleY) - 1, 3, 3);
+          mctx.fillStyle = '#ffffff';
+          mctx.fillRect(Math.floor(player.x * scaleX) - 2, Math.floor(player.y * scaleY) - 2, 4, 4);
+        } else {
+          mctx.drawImage(miniTerrain, 0, 0);
+          for (let i = 0; i < entities.length; i++) {
+            const ent = entities[i];
+            if (ent.collected) continue;
+            mctx.fillStyle = ent.type === 'sheaf'
+              ? '#fde047'
+              : ent.type === 'monument'
+                ? (ent.active ? '#38bdf8' : '#fb923c')
+                : ent.type === 'boat'
+                  ? '#f8fafc'
+                  : '#facc15';
+            mctx.fillRect(Math.floor(ent.x), Math.floor(ent.y), 2, 2);
+          }
+          mctx.fillStyle = '#a45a2a';
+          mctx.fillRect(Math.floor(brownDog.x) - 1, Math.floor(brownDog.y) - 1, 2, 2);
+          mctx.fillStyle = '#ffffff';
+          mctx.fillRect(Math.floor(player.x) - 1, Math.floor(player.y) - 1, 3, 3);
+
+          const pulse = Math.sin(timeSec * 5) > 0;
+          mctx.fillStyle = pulse ? '#facc15' : '#dc2626';
+          mctx.fillRect(GAZIPUR_LANDMARK.x - 2, GAZIPUR_LANDMARK.y - 2, 5, 5);
+          mctx.fillStyle = pulse ? '#dc2626' : '#facc15';
+          mctx.fillRect(GAZIPUR_LANDMARK.x - 1, GAZIPUR_LANDMARK.y - 1, 3, 3);
+        }
+      }
+
+      window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+        renderer.setSize(window.innerWidth, window.innerHeight, false);
+      });
+
+      let lastTime = performance.now();
+      function animateLoop(now) {
+        const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
+        lastTime = now;
+        const timeSec = now / 1000;
+
+        try {
+          update(dt, timeSec);
+          renderer.render(scene, camera);
+          minimapAccum += dt;
+          if (minimapAccum >= 0.08) {
+            minimapAccum = 0;
+            renderMinimap(timeSec);
+          }
+        } catch (err) {
+          showMessage('রেন্ডার ত্রুটি', 'ফ্রেম ত্রুটি দেখা দিয়েছিল; পুনরুদ্ধার সক্রিয় রয়েছে।', 3000);
+        }
+        requestAnimationFrame(animateLoop);
+      }
+
+      window.onload = () => {
+        updateHudStats();
+        renderMinimap(0);
+        showMessage('স্বাগতম — sheru_bhai_BD 3D', 'সবুজ ধানক্ষেত ঘুরে দেখো, বাঁশের সাঁকো পার হও, গাজীপুর বাড়ি (২৩.৯৫° উত্তর) ও সিলেটের চা বাগান ঘুরে দেখো!', 5000);
+        requestAnimationFrame(animateLoop);
+      };
+    })();
+  </script>
+</body>
+</html>
