@@ -1,0 +1,2193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>sheru_bhai_BD — Micro Open-World</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
+    html, body { width: 100%; height: 100%; overflow: hidden; background: #0a1612; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; color: #e6edf3; }
+    canvas { display: block; width: 100%; height: 100%; image-rendering: pixelated; }
+
+    /* Minimal HUD Overlay */
+    #hud { position: fixed; inset: 0; pointer-events: none; padding: 12px; display: flex; flex-direction: column; justify-content: space-between; }
+    .top-bar { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+    .panel {
+      background: rgba(10, 22, 18, 0.84);
+      border: 1px solid rgba(126, 231, 135, 0.22);
+      border-radius: 10px;
+      padding: 10px 12px;
+      backdrop-filter: blur(6px);
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+      pointer-events: auto;
+    }
+    .money-label { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: #f2cc60; margin-bottom: 4px; }
+    .money-value { font-size: 13px; font-weight: 700; color: #ffffff; line-height: 1.35; }
+
+    /* Minimap */
+    #minimap-wrap { padding: 6px; display: flex; flex-direction: column; align-items: center; }
+    #minimap { width: 128px; height: 128px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.22); image-rendering: pixelated; }
+    .coords { font-size: 10px; color: #a7f3d0; margin-top: 4px; text-align: center; }
+    .mini-legend { font-size: 9px; color: #f2cc60; margin-top: 2px; text-align: center; letter-spacing: 0.03em; }
+
+    /* Dialogue / Toast Message Box */
+    #dialog {
+      align-self: center;
+      max-width: 500px;
+      width: 92%;
+      background: rgba(10, 22, 18, 0.94);
+      border: 1px solid #3fb950;
+      border-radius: 12px;
+      padding: 12px 16px;
+      text-align: center;
+      font-size: 13px;
+      line-height: 1.45;
+      color: #f0f6fc;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.65);
+      opacity: 0;
+      transform: translateY(10px);
+      transition: opacity 0.2s, transform 0.2s;
+      pointer-events: none;
+    }
+    #dialog.show { opacity: 1; transform: translateY(0); }
+    #dialog .tag { display: inline-block; font-size: 10px; text-transform: uppercase; letter-spacing: 0.08em; color: #f2cc60; margin-bottom: 4px; font-weight: 700; }
+
+    /* Controls Footer & Touch Pad */
+    .bottom-bar { display: flex; justify-content: space-between; align-items: flex-end; }
+    .controls-hint { font-size: 11px; color: #a7f3d0; background: rgba(10, 22, 18, 0.78); padding: 6px 10px; border-radius: 8px; border: 1px solid rgba(126, 231, 135, 0.18); }
+    kbd { background: #162b24; border: 1px solid #2d5245; border-radius: 4px; padding: 1px 5px; font-size: 10px; color: #f0f6fc; }
+
+    /* Touch Controls for Mobile/Tablet */
+    #touch-ui { display: none; width: 100%; justify-content: space-between; align-items: flex-end; pointer-events: none; }
+    @media (pointer: coarse), (max-width: 768px) {
+      #touch-ui { display: flex; }
+      .controls-hint { display: none; }
+      #minimap { width: 96px; height: 96px; }
+    }
+    .dpad { position: relative; width: 120px; height: 120px; pointer-events: auto; }
+    .t-btn {
+      position: absolute; width: 38px; height: 38px; border-radius: 10px;
+      background: rgba(255,255,255,0.14); border: 1px solid rgba(255,255,255,0.25);
+      color: #fff; font-weight: bold; display: flex; align-items: center; justify-content: center;
+      backdrop-filter: blur(4px); touch-action: none;
+    }
+    .t-btn:active, .t-btn.active { background: rgba(63, 185, 80, 0.45); border-color: #3fb950; }
+    .action-btns { display: flex; gap: 10px; pointer-events: auto; }
+    .a-btn {
+      width: 52px; height: 52px; border-radius: 50%;
+      background: rgba(46, 160, 67, 0.35); border: 1px solid rgba(126, 231, 135, 0.5);
+      color: #fff; font-size: 11px; font-weight: 700; display: flex; align-items: center; justify-content: center;
+      backdrop-filter: blur(4px); touch-action: none;
+    }
+    .a-btn.sprint { background: rgba(242, 204, 96, 0.3); border-color: rgba(242, 204, 96, 0.55); }
+    .a-btn:active, .a-btn.active { transform: scale(0.94); filter: brightness(1.3); }
+
+    /* Seamless Room Transition Fade */
+    #fade-veil {
+      position: fixed; inset: 0; background: #0a1612; opacity: 0;
+      pointer-events: none; transition: opacity 0.22s ease; z-index: 20;
+    }
+    #fade-veil.active { opacity: 1; }
+  </style>
+</head>
+<body>
+  <canvas id="game"></canvas>
+  <div id="fade-veil"></div>
+
+  <div id="hud">
+    <div class="top-bar">
+      <div class="panel">
+        <div class="money-label">Money</div>
+        <div class="money-value">1 million billion trillion quintilion</div>
+      </div>
+
+      <div id="minimap-wrap" class="panel">
+        <canvas id="minimap" width="96" height="96"></canvas>
+        <div id="ui-coords" class="coords">X: 48, Y: 49 • sheru_bhai_BD Plains</div>
+        <div class="mini-legend" id="ui-legend">★ Gold/Crimson: Gazipur House (23.95°N)</div>
+      </div>
+    </div>
+
+    <div id="dialog">
+      <div class="tag" id="dialog-tag">sheru_bhai_BD</div>
+      <div id="dialog-text">Shagotom! Welcome to sheru_bhai_BD.</div>
+    </div>
+
+    <div id="bottom-bar" class="bottom-bar">
+      <div class="controls-hint">
+        Move: <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / <kbd>Arrows</kbd> &nbsp;•&nbsp;
+        Sprint: <kbd>Shift</kbd> &nbsp;•&nbsp;
+        Interact / Click: <kbd>E</kbd> / <kbd>Space</kbd> / <kbd>Enter</kbd>
+      </div>
+
+      <div id="touch-ui">
+        <div class="dpad">
+          <div class="t-btn" data-key="ArrowUp" style="top:0; left:41px;">▲</div>
+          <div class="t-btn" data-key="ArrowDown" style="bottom:0; left:41px;">▼</div>
+          <div class="t-btn" data-key="ArrowLeft" style="top:41px; left:0;">◀</div>
+          <div class="t-btn" data-key="ArrowRight" style="top:41px; right:0;">▶</div>
+        </div>
+        <div class="action-btns">
+          <div class="a-btn sprint" data-key="ShiftLeft">RUN</div>
+          <div class="a-btn" data-key="JumpBtn">JUMP</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      'use strict';
+
+      // =========================================================================
+      // 1. CONSTANTS & BUDGET TELEMETRY (< 1 MB CODE/MAP & < 1 MB TEXTURE PACK)
+      // =========================================================================
+      const MAP_W = 96;               // 96x96 tiles = 9,216 tiles (9.2 KB Uint8Array)
+      const MAP_H = 96;
+      const TILE_SIZE = 16;           // 16x16 native pixel art tiles
+      const ATLAS_COLS = 8;           // 128x128 texture atlas = 16,384 pixels = 64 KB RGBA
+      const ATLAS_ROWS = 8;
+      const ATLAS_W = ATLAS_COLS * TILE_SIZE;
+      const ATLAS_H = ATLAS_ROWS * TILE_SIZE;
+
+      // Bangladesh-inspired Tile IDs
+      const T = {
+        RIVER: 0,            // Padma/Meghna river current frame 0
+        RIVER_ALT: 1,        // Padma/Meghna river current frame 1
+        CHAR_SAND: 2,        // River sandbar (Char) & Cox's Bazar sandy coast
+        GREEN_PLAIN: 3,      // Lush monsoon green field
+        RIPE_PADDY: 4,       // Golden ripe rice paddy field
+        WATER_PADDY: 5,      // Irrigated green paddy terrace
+        MUD_PATH: 6,         // Rural red-ochre village path (Gramer Rasta)
+        BAMBOO_SHAKO: 7,     // Bamboo & wooden bridge (Shako)
+        GHAT_STEPS: 8,       // Brick/wooden river landing steps (Nodi Ghat)
+        TEA_BUSH: 9,         // Sylhet terraced tea garden bush (solid)
+        PALM_TREE: 10,       // Coconut / Betel Nut palm (Narikel / Supari, solid)
+        BANYAN_TREE: 11,     // Sacred wide-canopy Banyan tree (Bot Gach, solid)
+        TIN_ROOF: 12,        // Corrugated tin roof (Tiner Chala, solid)
+        MUD_WALL: 13,        // Bamboo-woven & mud hut wall (solid)
+        HUT_DOOR: 14,        // Village hut wooden doorway (walkable)
+        TERRACOTTA_WALL: 15, // Heritage red-brick terracotta wall (solid)
+        COMPOUND_WALL: 16,   // Brick residential perimeter boundary wall (solid)
+        COURTYARD_PAVE: 17,  // Concrete/brick paved residential yard (walkable)
+        HOUSE_ROOF: 18,      // Flat concrete parapet roof with water tank (solid)
+        HOUSE_FACADE: 19,    // Cream & terracotta multi-story residential facade (solid)
+        HOUSE_VERANDA: 20,   // Open grilled veranda & ground porch entrance (walkable)
+        IRON_GATE: 21,       // Open iron compound gate entrance (walkable)
+        IN_WALL: 22,         // Interior cream-plaster & teak baseboard wall (solid)
+        IN_FLOOR: 23,        // Polished Bangladeshi mosaic / terrazzo floor (walkable)
+        IN_RUG: 39,          // Woven crimson & gold Nakshi Kantha floor rug (walkable)
+        IN_EXIT: 40,         // House interior exit doormat & double door threshold (walkable)
+        IN_ARCH: 41          // Decorative terracotta indoor archway floor (walkable)
+      };
+
+      // Sprite IDs inside the single 128x128 Texture Atlas
+      const S = {
+        PLAYER_IDLE_0: 24,
+        PLAYER_IDLE_1: 25,
+        PLAYER_WALK_0: 26,
+        PLAYER_WALK_1: 27,
+        CHEST_CLOSED: 28,
+        CHEST_OPEN: 29,
+        GOLDEN_SHEAF: 30,    // Golden Jute / Paddy Harvest Sheaf collectible
+        MONUMENT_OFF: 31,    // Terracotta Heritage Monument (unlit)
+        MONUMENT_ON: 32,     // Terracotta Heritage Monument (lit with earthen lamp)
+        SIGNPOST: 33,        // Bamboo direction signpost
+        NPC_BOATMAN: 34,     // Majhi (River Boatman in lungi & gamcha)
+        NPC_VILLAGER: 35,    // Gram Bangla Elder / Tea Picker
+        NOUKA_BOAT: 36,      // Traditional wooden country boat (Nouka)
+        MARKET_STALL: 37,    // Village Haat Bazaar stall
+        MANGO_NEEM_TREE: 38, // Lush residential yard Mango/Neem shade tree
+        NPC_FARHANA: 42,     // তানজিম (Host) in emerald & gold Jamdani saree
+        NPC_TARIQ: 43,       // জারিফ (Architect) in spectacles & neat indigo panjabi
+        NPC_NADIA: 44,       // জাওয়াদ (Artist) in vibrant magenta/teal salwar kameez
+        FURN_SOFA: 45,       // Carved Sheesham wood sofa / divan with cushions
+        FURN_TABLE: 46,      // Dining table with steaming Cha cups & Pitha platter
+        FURN_BOOKSHELF: 47,  // Teak bookshelf & framed Gazipur/Dhaka river art
+        FURN_PLANT: 48       // Terracotta potted indoor money/palm plant
+      };
+
+      // =========================================================================
+      // 2. PROCEDURAL IN-MEMORY TEXTURE PACK (EXACTLY 64.0 KB RGBA BUFFER)
+      // =========================================================================
+      const atlasCanvas = document.createElement('canvas');
+      atlasCanvas.width = ATLAS_W;
+      atlasCanvas.height = ATLAS_H;
+      const actx = atlasCanvas.getContext('2d', { willReadFrequently: true });
+
+      function mulberry32(seed) {
+        return function () {
+          let t = (seed += 0x6d2b79f5);
+          t = Math.imul(t ^ (t >>> 15), t | 1);
+          t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+          return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+      }
+
+      function buildProceduralTexturePack() {
+        const rand = mulberry32(1971);
+        const px = (tileIdx, x, y, color) => {
+          const ox = (tileIdx % ATLAS_COLS) * TILE_SIZE;
+          const oy = Math.floor(tileIdx / ATLAS_COLS) * TILE_SIZE;
+          actx.fillStyle = color;
+          actx.fillRect(ox + x, oy + y, 1, 1);
+        };
+        const rect = (tileIdx, x, y, w, h, color) => {
+          const ox = (tileIdx % ATLAS_COLS) * TILE_SIZE;
+          const oy = Math.floor(tileIdx / ATLAS_COLS) * TILE_SIZE;
+          actx.fillStyle = color;
+          actx.fillRect(ox + x, oy + y, w, h);
+        };
+
+        // 0 & 1: Padma/Meghna River & Haor Water (2 shimmering frames)
+        for (let f = 0; f < 2; f++) {
+          rect(f, 0, 0, 16, 16, '#146c78');
+          for (let y = 0; y < 16; y++) {
+            for (let x = 0; x < 16; x++) {
+              const ripple = Math.sin((x + f * 4) * 0.55 + y * 0.45);
+              if (ripple > 0.76) px(f, x, y, '#38bdf8');
+              else if (ripple < -0.76) px(f, x, y, '#0e4f5c');
+            }
+          }
+        }
+
+        // 2: River Char Sandbar & Cox's Bazar Golden Sand
+        rect(T.CHAR_SAND, 0, 0, 16, 16, '#e6c27a');
+        for (let i = 0; i < 48; i++) {
+          px(T.CHAR_SAND, (rand() * 16) | 0, (rand() * 16) | 0, rand() > 0.5 ? '#f5dca8' : '#cfa355');
+        }
+
+        // 3: Lush sheru_bhai_BD Green Field
+        rect(T.GREEN_PLAIN, 0, 0, 16, 16, '#238636');
+        for (let i = 0; i < 44; i++) {
+          px(T.GREEN_PLAIN, (rand() * 16) | 0, (rand() * 16) | 0, rand() > 0.45 ? '#2ea043' : '#196127');
+        }
+
+        // 4: Ripe Golden Paddy Field (Shonali Dhan)
+        rect(T.RIPE_PADDY, 0, 0, 16, 16, '#4d7c0f');
+        for (let x = 1; x < 16; x += 3) {
+          rect(T.RIPE_PADDY, x, 2, 1, 12, '#eab308');
+          px(T.RIPE_PADDY, x + 1, 3, '#fde047');
+          px(T.RIPE_PADDY, x + 1, 6, '#facc15');
+          px(T.RIPE_PADDY, x - 1, 5, '#ca8a04');
+        }
+
+        // 5: Irrigated Young Rice Paddy (Water-logged Emerald Rows)
+        rect(T.WATER_PADDY, 0, 0, 16, 16, '#1b6b52');
+        for (let y = 2; y < 16; y += 4) {
+          rect(T.WATER_PADDY, 0, y, 16, 1, '#38bdf8');
+          for (let x = 1; x < 16; x += 3) {
+            rect(T.WATER_PADDY, x, y - 2, 1, 3, '#4ade80');
+            px(T.WATER_PADDY, x + 1, y - 1, '#22c55e');
+          }
+        }
+
+        // 6: Rural Village Mud & Brick-Dust Path (Gramer Rasta)
+        rect(T.MUD_PATH, 0, 0, 16, 16, '#b07246');
+        for (let i = 0; i < 55; i++) {
+          px(T.MUD_PATH, (rand() * 16) | 0, (rand() * 16) | 0, rand() > 0.5 ? '#c7885a' : '#8f5832');
+        }
+
+        // 7: Bamboo & Wooden Bridge (Shako)
+        rect(T.BAMBOO_SHAKO, 0, 0, 16, 16, '#146c78');
+        rect(T.BAMBOO_SHAKO, 1, 0, 14, 16, '#a16207');
+        for (let y = 0; y < 16; y += 3) {
+          rect(T.BAMBOO_SHAKO, 1, y, 14, 2, '#eab308');
+          rect(T.BAMBOO_SHAKO, 1, y + 2, 14, 1, '#713f12');
+        }
+        rect(T.BAMBOO_SHAKO, 1, 0, 2, 16, '#854d0e');
+        rect(T.BAMBOO_SHAKO, 13, 0, 2, 16, '#854d0e');
+
+        // 8: Brick River Ghat Steps (Nodi Ghat)
+        rect(T.GHAT_STEPS, 0, 0, 16, 16, '#9a3412');
+        for (let y = 0; y < 16; y += 4) {
+          rect(T.GHAT_STEPS, 0, y, 16, 3, '#c2410c');
+          rect(T.GHAT_STEPS, 0, y + 3, 16, 1, '#7c2d12');
+          px(T.GHAT_STEPS, 4, y + 1, '#fdba74');
+          px(T.GHAT_STEPS, 11, y + 1, '#fdba74');
+        }
+
+        // 9: Sylhet Tea Garden Bush (Lush Lime-Emerald Top)
+        rect(T.TEA_BUSH, 0, 0, 16, 16, '#14532d');
+        rect(T.TEA_BUSH, 1, 2, 14, 12, '#16a34a');
+        rect(T.TEA_BUSH, 2, 1, 12, 9, '#4ade80');
+        rect(T.TEA_BUSH, 4, 2, 8, 4, '#86efac');
+
+        // 10: Coconut / Betel Nut Palm Tree (Narikel / Supari Gach)
+        rect(T.PALM_TREE, 0, 0, 16, 16, '#238636');
+        rect(T.PALM_TREE, 5, 14, 6, 2, 'rgba(0,0,0,0.3)');
+        rect(T.PALM_TREE, 7, 6, 2, 9, '#78350f');
+        px(T.PALM_TREE, 7, 8, '#92400e');
+        px(T.PALM_TREE, 8, 11, '#92400e');
+        rect(T.PALM_TREE, 2, 4, 12, 2, '#15803d');
+        rect(T.PALM_TREE, 4, 2, 8, 2, '#22c55e');
+        rect(T.PALM_TREE, 1, 6, 4, 2, '#16a34a');
+        rect(T.PALM_TREE, 11, 6, 4, 2, '#16a34a');
+        px(T.PALM_TREE, 7, 6, '#eab308');
+
+        // 11: Ancient Wide Banyan Tree (Bot Gach with hanging aerial roots)
+        rect(T.BANYAN_TREE, 0, 0, 16, 16, '#238636');
+        rect(T.BANYAN_TREE, 2, 13, 12, 3, 'rgba(0,0,0,0.35)');
+        rect(T.BANYAN_TREE, 6, 9, 4, 6, '#5c3818');
+        rect(T.BANYAN_TREE, 3, 9, 1, 5, '#78350f');
+        rect(T.BANYAN_TREE, 12, 9, 1, 5, '#78350f');
+        rect(T.BANYAN_TREE, 1, 4, 14, 6, '#14532d');
+        rect(T.BANYAN_TREE, 2, 2, 12, 6, '#16a34a');
+        rect(T.BANYAN_TREE, 4, 1, 8, 3, '#4ade80');
+
+        // 12: Corrugated Tin Roof (Tiner Chala)
+        rect(T.TIN_ROOF, 0, 0, 16, 16, '#64748b');
+        for (let x = 0; x < 16; x += 2) {
+          rect(T.TIN_ROOF, x, 0, 1, 16, '#94a3b8');
+        }
+        rect(T.TIN_ROOF, 0, 0, 16, 2, '#cbd5e1');
+        rect(T.TIN_ROOF, 0, 14, 16, 2, '#334155');
+        px(T.TIN_ROOF, 5, 6, '#b45309');
+        px(T.TIN_ROOF, 11, 9, '#b45309');
+
+        // 13: Bamboo-Woven & Mud Hut Wall (Matir Ghor / Berar Ghor)
+        rect(T.MUD_WALL, 0, 0, 16, 16, '#d6b88d');
+        rect(T.MUD_WALL, 0, 0, 2, 16, '#78350f');
+        rect(T.MUD_WALL, 14, 0, 2, 16, '#78350f');
+        rect(T.MUD_WALL, 0, 12, 16, 4, '#92400e');
+        rect(T.MUD_WALL, 5, 4, 6, 5, '#451a03');
+        rect(T.MUD_WALL, 7, 4, 2, 5, '#d97706');
+
+        // 14: Village Hut Doorway
+        rect(T.HUT_DOOR, 0, 0, 16, 16, '#d6b88d');
+        rect(T.HUT_DOOR, 0, 12, 16, 4, '#92400e');
+        rect(T.HUT_DOOR, 4, 3, 8, 13, '#5c3818');
+        rect(T.HUT_DOOR, 5, 4, 6, 11, '#7c2d12');
+
+        // 15: Heritage Terracotta Red-Brick Wall (Pora Matir Shilpo)
+        rect(T.TERRACOTTA_WALL, 0, 0, 16, 16, '#9a3412');
+        rect(T.TERRACOTTA_WALL, 1, 1, 14, 6, '#c2410c');
+        rect(T.TERRACOTTA_WALL, 1, 9, 6, 6, '#c2410c');
+        rect(T.TERRACOTTA_WALL, 9, 9, 6, 6, '#c2410c');
+        rect(T.TERRACOTTA_WALL, 3, 3, 10, 2, '#fb923c');
+
+        // 16: Gazipur Residential Perimeter Brick Boundary Wall (Solid)
+        rect(T.COMPOUND_WALL, 0, 0, 16, 16, '#7c2d12');
+        rect(T.COMPOUND_WALL, 0, 0, 16, 3, '#e2e8f0');
+        rect(T.COMPOUND_WALL, 1, 4, 6, 4, '#b91c1c');
+        rect(T.COMPOUND_WALL, 9, 4, 6, 4, '#b91c1c');
+        rect(T.COMPOUND_WALL, 0, 10, 4, 4, '#991b1b');
+        rect(T.COMPOUND_WALL, 6, 10, 6, 4, '#b91c1c');
+        rect(T.COMPOUND_WALL, 14, 10, 2, 4, '#991b1b');
+
+        // 17: Paved Residential Courtyard (Concrete & Red Brick Herringbone)
+        rect(T.COURTYARD_PAVE, 0, 0, 16, 16, '#cbd5e1');
+        for (let y = 0; y < 16; y += 4) {
+          rect(T.COURTYARD_PAVE, 0, y, 16, 1, '#94a3b8');
+          for (let x = (y % 8 === 0 ? 0 : 4); x < 16; x += 8) {
+            rect(T.COURTYARD_PAVE, x, y, 1, 4, '#94a3b8');
+          }
+        }
+        px(T.COURTYARD_PAVE, 3, 2, '#e2e8f0');
+        px(T.COURTYARD_PAVE, 11, 10, '#e2e8f0');
+
+        // 18: Multi-Story Concrete Flat Parapet Roof (Gazipur Residential House)
+        rect(T.HOUSE_ROOF, 0, 0, 16, 16, '#94a3b8');
+        rect(T.HOUSE_ROOF, 0, 0, 16, 2, '#f8fafc');
+        rect(T.HOUSE_ROOF, 0, 14, 16, 2, '#64748b');
+        rect(T.HOUSE_ROOF, 2, 3, 12, 10, '#cbd5e1');
+        rect(T.HOUSE_ROOF, 10, 4, 3, 3, '#1e293b');
+        rect(T.HOUSE_ROOF, 10, 4, 3, 2, '#0284c7');
+
+        // 19: Cream & Terracotta Multi-Story House Facade with Grilled Windows
+        rect(T.HOUSE_FACADE, 0, 0, 16, 16, '#fef3c7');
+        rect(T.HOUSE_FACADE, 0, 0, 16, 2, '#b91c1c');
+        rect(T.HOUSE_FACADE, 0, 13, 16, 3, '#9a3412');
+        rect(T.HOUSE_FACADE, 3, 4, 4, 6, '#1e293b');
+        rect(T.HOUSE_FACADE, 9, 4, 4, 6, '#1e293b');
+        rect(T.HOUSE_FACADE, 4, 4, 1, 6, '#94a3b8');
+        rect(T.HOUSE_FACADE, 10, 4, 1, 6, '#94a3b8');
+        rect(T.HOUSE_FACADE, 3, 10, 4, 1, '#dc2626');
+        rect(T.HOUSE_FACADE, 9, 10, 4, 1, '#dc2626');
+
+        // 20: Open Ground Veranda & Balcony Porch Entryway (Walkable)
+        rect(T.HOUSE_VERANDA, 0, 0, 16, 16, '#e2e8f0');
+        rect(T.HOUSE_VERANDA, 0, 0, 16, 2, '#b91c1c');
+        rect(T.HOUSE_VERANDA, 1, 2, 2, 14, '#fef3c7');
+        rect(T.HOUSE_VERANDA, 13, 2, 2, 14, '#fef3c7');
+        rect(T.HOUSE_VERANDA, 5, 4, 6, 11, '#78350f');
+        rect(T.HOUSE_VERANDA, 6, 5, 4, 9, '#92400e');
+        px(T.HOUSE_VERANDA, 9, 9, '#facc15');
+
+        // 21: Open Iron Compound Gate Entrance (Walkable)
+        rect(T.IRON_GATE, 0, 0, 16, 16, '#cbd5e1');
+        rect(T.IRON_GATE, 0, 0, 3, 16, '#b91c1c');
+        rect(T.IRON_GATE, 13, 0, 3, 16, '#b91c1c');
+        rect(T.IRON_GATE, 0, 0, 3, 2, '#f8fafc');
+        rect(T.IRON_GATE, 13, 0, 3, 2, '#f8fafc');
+        rect(T.IRON_GATE, 3, 2, 2, 10, '#1e293b');
+        rect(T.IRON_GATE, 11, 2, 2, 10, '#1e293b');
+        px(T.IRON_GATE, 4, 4, '#facc15');
+        px(T.IRON_GATE, 11, 4, '#facc15');
+
+        // 22: Interior Cream Plaster Wall with Teak Wood Baseboard (Solid)
+        rect(T.IN_WALL, 0, 0, 16, 16, '#fef3c7');
+        rect(T.IN_WALL, 0, 0, 16, 2, '#b91c1c');
+        rect(T.IN_WALL, 0, 12, 16, 4, '#78350f');
+        rect(T.IN_WALL, 0, 12, 16, 1, '#d97706');
+
+        // 23: Polished Mosaic / Terrazzo Floor Tile (Walkable)
+        rect(T.IN_FLOOR, 0, 0, 16, 16, '#e2e8f0');
+        rect(T.IN_FLOOR, 0, 0, 16, 1, '#cbd5e1');
+        rect(T.IN_FLOOR, 0, 0, 1, 16, '#cbd5e1');
+        px(T.IN_FLOOR, 4, 4, '#94a3b8');
+        px(T.IN_FLOOR, 11, 6, '#b45309');
+        px(T.IN_FLOOR, 6, 12, '#0f766e');
+        px(T.IN_FLOOR, 13, 13, '#94a3b8');
+
+        // 39: Woven Nakshi Kantha Living Room Floor Rug (Walkable)
+        rect(T.IN_RUG, 0, 0, 16, 16, '#991b1b');
+        rect(T.IN_RUG, 1, 1, 14, 14, '#dc2626');
+        rect(T.IN_RUG, 3, 3, 10, 10, '#facc15');
+        rect(T.IN_RUG, 4, 4, 8, 8, '#15803d');
+        px(T.IN_RUG, 7, 7, '#fef08a');
+        px(T.IN_RUG, 8, 8, '#fef08a');
+
+        // 40: House Interior Exit Doorway & Welcome Mat (Walkable)
+        rect(T.IN_EXIT, 0, 0, 16, 16, '#e2e8f0');
+        rect(T.IN_EXIT, 2, 3, 12, 9, '#92400e');
+        rect(T.IN_EXIT, 3, 4, 10, 7, '#d97706');
+        rect(T.IN_EXIT, 0, 12, 3, 4, '#78350f');
+        rect(T.IN_EXIT, 13, 12, 3, 4, '#78350f');
+        rect(T.IN_EXIT, 6, 12, 4, 4, '#facc15');
+
+        // 41: Decorative Indoor Terracotta Archway Threshold (Walkable)
+        rect(T.IN_ARCH, 0, 0, 16, 16, '#cbd5e1');
+        rect(T.IN_ARCH, 0, 0, 2, 16, '#9a3412');
+        rect(T.IN_ARCH, 14, 0, 2, 16, '#9a3412');
+        rect(T.IN_ARCH, 2, 7, 12, 2, '#f59e0b');
+
+        // Player Sprites (4 frames: Idle 0/1, Walk 0/1) — Fallback Traveler
+        const drawPlayer = (id, legOffset, bobY) => {
+          rect(id, 5, 13, 6, 2, 'rgba(0,0,0,0.35)');
+          rect(id, 5 - legOffset, 11, 2, 3, '#1e293b');
+          rect(id, 9 + legOffset, 11, 2, 3, '#1e293b');
+          rect(id, 4, 6 + bobY, 8, 5, '#047857');
+          rect(id, 7, 6 + bobY, 2, 4, '#facc15');
+          rect(id, 5, 2 + bobY, 6, 4, '#e0a978');
+          rect(id, 5, 1 + bobY, 6, 2, '#0f172a');
+          px(id, 6, 4 + bobY, '#0f172a');
+          px(id, 9, 4 + bobY, '#0f172a');
+        };
+        drawPlayer(S.PLAYER_IDLE_0, 0, 0);
+        drawPlayer(S.PLAYER_IDLE_1, 0, 1);
+        drawPlayer(S.PLAYER_WALK_0, 1, 0);
+        drawPlayer(S.PLAYER_WALK_1, -1, 0);
+
+        // Wooden Treasure Chest (Closed & Open)
+        rect(S.CHEST_CLOSED, 3, 6, 10, 8, '#78350f');
+        rect(S.CHEST_CLOSED, 3, 6, 10, 3, '#b45309');
+        rect(S.CHEST_CLOSED, 7, 8, 2, 2, '#facc15');
+        rect(S.CHEST_OPEN, 3, 8, 10, 6, '#78350f');
+        rect(S.CHEST_OPEN, 3, 4, 10, 3, '#451a03');
+        rect(S.CHEST_OPEN, 5, 7, 6, 2, '#fde047');
+
+        // Collectible: Golden Paddy / Jute Harvest Sheaf (Shonali Aash)
+        rect(S.GOLDEN_SHEAF, 6, 3, 4, 10, '#eab308');
+        rect(S.GOLDEN_SHEAF, 5, 4, 6, 4, '#fde047');
+        rect(S.GOLDEN_SHEAF, 5, 9, 6, 3, '#ca8a04');
+        rect(S.GOLDEN_SHEAF, 6, 7, 4, 1, '#dc2626');
+
+        // Heritage Terracotta Monument (Unlit & Lit with Earthen Pradip Lamp)
+        [S.MONUMENT_OFF, S.MONUMENT_ON].forEach((id, idx) => {
+          rect(id, 2, 12, 12, 3, '#7c2d12');
+          rect(id, 4, 5, 8, 7, '#c2410c');
+          rect(id, 5, 2, 6, 3, '#ea580c');
+          rect(id, 7, 1, 2, 1, '#fb923c');
+          rect(id, 6, 7, 4, 4, idx ? '#fde047' : '#451a03');
+          if (idx) {
+            px(id, 3, 6, '#facc15');
+            px(id, 12, 6, '#facc15');
+            px(id, 7, 6, '#ffffff');
+          }
+        });
+
+        // Bamboo Direction Signpost
+        rect(S.SIGNPOST, 7, 8, 2, 6, '#854d0e');
+        rect(S.SIGNPOST, 2, 3, 12, 6, '#eab308');
+        rect(S.SIGNPOST, 3, 4, 10, 4, '#fef08a');
+        rect(S.SIGNPOST, 4, 5, 8, 1, '#713f12');
+        rect(S.SIGNPOST, 4, 7, 6, 1, '#713f12');
+
+        // NPC 1: Majhi (River Boatman with Red Gamcha Headband)
+        rect(S.NPC_BOATMAN, 5, 13, 6, 2, 'rgba(0,0,0,0.35)');
+        rect(S.NPC_BOATMAN, 4, 10, 8, 3, '#0f766e');
+        rect(S.NPC_BOATMAN, 4, 7, 8, 3, '#d99b66');
+        rect(S.NPC_BOATMAN, 5, 2, 6, 5, '#d99b66');
+        rect(S.NPC_BOATMAN, 4, 2, 8, 2, '#dc2626');
+        px(S.NPC_BOATMAN, 6, 4, '#0f172a');
+        px(S.NPC_BOATMAN, 9, 4, '#0f172a');
+
+        // NPC 2: Gram Bangla Villager / Tea Garden Worker in Red-Bordered Saree
+        rect(S.NPC_VILLAGER, 5, 13, 6, 2, 'rgba(0,0,0,0.35)');
+        rect(S.NPC_VILLAGER, 4, 7, 8, 6, '#f8fafc');
+        rect(S.NPC_VILLAGER, 4, 7, 2, 6, '#dc2626');
+        rect(S.NPC_VILLAGER, 4, 12, 8, 1, '#dc2626');
+        rect(S.NPC_VILLAGER, 5, 2, 6, 5, '#d99b66');
+        rect(S.NPC_VILLAGER, 4, 1, 8, 2, '#1e293b');
+        px(S.NPC_VILLAGER, 6, 4, '#0f172a');
+        px(S.NPC_VILLAGER, 9, 4, '#0f172a');
+
+        // Traditional Wooden Country Boat (Nouka)
+        rect(S.NOUKA_BOAT, 1, 8, 14, 3, '#78350f');
+        rect(S.NOUKA_BOAT, 3, 10, 10, 2, '#451a03');
+        px(S.NOUKA_BOAT, 0, 7, '#92400e');
+        px(S.NOUKA_BOAT, 15, 7, '#92400e');
+        rect(S.NOUKA_BOAT, 5, 5, 6, 3, '#eab308');
+
+        // Village Haat Bazaar Stall
+        rect(S.MARKET_STALL, 2, 2, 12, 3, '#dc2626');
+        rect(S.MARKET_STALL, 4, 2, 8, 2, '#16a34a');
+        rect(S.MARKET_STALL, 3, 5, 1, 8, '#78350f');
+        rect(S.MARKET_STALL, 12, 5, 1, 8, '#78350f');
+        rect(S.MARKET_STALL, 2, 9, 12, 4, '#b45309');
+        rect(S.MARKET_STALL, 4, 8, 3, 1, '#facc15');
+        rect(S.MARKET_STALL, 9, 8, 3, 1, '#4ade80');
+
+        // Residential Yard Mango / Neem Tree Sprite
+        rect(S.MANGO_NEEM_TREE, 4, 13, 8, 2, 'rgba(0,0,0,0.35)');
+        rect(S.MANGO_NEEM_TREE, 7, 9, 2, 5, '#5c3818');
+        rect(S.MANGO_NEEM_TREE, 2, 4, 12, 6, '#15803d');
+        rect(S.MANGO_NEEM_TREE, 3, 2, 10, 5, '#22c55e');
+        px(S.MANGO_NEEM_TREE, 5, 6, '#facc15');
+        px(S.MANGO_NEEM_TREE, 10, 5, '#fb923c');
+
+        // Indoor NPC 1: তানজিম (Host) — Emerald & Gold Jamdani Saree
+        rect(S.NPC_FARHANA, 5, 13, 6, 2, 'rgba(0,0,0,0.3)');
+        rect(S.NPC_FARHANA, 4, 7, 8, 6, '#047857');
+        rect(S.NPC_FARHANA, 4, 7, 2, 6, '#facc15');
+        rect(S.NPC_FARHANA, 4, 12, 8, 1, '#facc15');
+        rect(S.NPC_FARHANA, 5, 2, 6, 5, '#e0a978');
+        rect(S.NPC_FARHANA, 4, 1, 8, 2, '#1e293b');
+        px(S.NPC_FARHANA, 7, 3, '#dc2626');
+        px(S.NPC_FARHANA, 6, 4, '#0f172a');
+        px(S.NPC_FARHANA, 9, 4, '#0f172a');
+
+        // Indoor NPC 2: জারিফ (Architect) — Spectacles & Neat Indigo Panjabi
+        rect(S.NPC_TARIQ, 5, 13, 6, 2, 'rgba(0,0,0,0.3)');
+        rect(S.NPC_TARIQ, 5, 11, 6, 2, '#1e293b');
+        rect(S.NPC_TARIQ, 4, 7, 8, 4, '#1d4ed8');
+        rect(S.NPC_TARIQ, 7, 7, 2, 3, '#93c5fd');
+        rect(S.NPC_TARIQ, 5, 2, 6, 5, '#d99b66');
+        rect(S.NPC_TARIQ, 5, 1, 6, 2, '#0f172a');
+        rect(S.NPC_TARIQ, 5, 4, 6, 1, '#f8fafc');
+        px(S.NPC_TARIQ, 6, 4, '#0f172a');
+        px(S.NPC_TARIQ, 9, 4, '#0f172a');
+
+        // Indoor NPC 3: জাওয়াদ (Artist) — Magenta & Teal Salwar Kameez + Paintbrush
+        rect(S.NPC_NADIA, 5, 13, 6, 2, 'rgba(0,0,0,0.3)');
+        rect(S.NPC_NADIA, 5, 11, 6, 2, '#0d9488');
+        rect(S.NPC_NADIA, 4, 7, 8, 4, '#db2777');
+        rect(S.NPC_NADIA, 9, 6, 2, 5, '#facc15');
+        rect(S.NPC_NADIA, 5, 2, 6, 5, '#e0a978');
+        rect(S.NPC_NADIA, 4, 1, 8, 2, '#1e293b');
+        px(S.NPC_NADIA, 6, 4, '#0f172a');
+        px(S.NPC_NADIA, 9, 4, '#0f172a');
+
+        // Indoor Furniture: Carved Sheesham Wood Sofa / Divan
+        rect(S.FURN_SOFA, 1, 4, 14, 10, '#5c3818');
+        rect(S.FURN_SOFA, 2, 5, 12, 4, '#92400e');
+        rect(S.FURN_SOFA, 2, 8, 12, 4, '#dc2626');
+        rect(S.FURN_SOFA, 3, 9, 3, 2, '#facc15');
+        rect(S.FURN_SOFA, 10, 9, 3, 2, '#facc15');
+
+        // Indoor Furniture: Dining Table with Steaming Cha Cups & Pitha Platter
+        rect(S.FURN_TABLE, 2, 4, 12, 9, '#78350f');
+        rect(S.FURN_TABLE, 3, 5, 10, 6, '#b45309');
+        rect(S.FURN_TABLE, 4, 6, 2, 2, '#f8fafc');
+        rect(S.FURN_TABLE, 10, 6, 2, 2, '#f8fafc');
+        rect(S.FURN_TABLE, 6, 7, 4, 3, '#fde047');
+
+        // Indoor Furniture: Teak Bookshelf & Framed River Art
+        rect(S.FURN_BOOKSHELF, 2, 2, 12, 13, '#5c3818');
+        rect(S.FURN_BOOKSHELF, 3, 3, 10, 3, '#1e293b');
+        rect(S.FURN_BOOKSHELF, 4, 4, 2, 2, '#dc2626');
+        rect(S.FURN_BOOKSHELF, 7, 4, 2, 2, '#2563eb');
+        rect(S.FURN_BOOKSHELF, 10, 4, 2, 2, '#eab308');
+        rect(S.FURN_BOOKSHELF, 3, 8, 10, 3, '#1e293b');
+        rect(S.FURN_BOOKSHELF, 4, 9, 3, 2, '#16a34a');
+        rect(S.FURN_BOOKSHELF, 9, 9, 3, 2, '#f97316');
+
+        // Indoor Furniture: Terracotta Potted Indoor Plant
+        rect(S.FURN_PLANT, 5, 10, 6, 5, '#9a3412');
+        rect(S.FURN_PLANT, 6, 10, 4, 4, '#c2410c');
+        rect(S.FURN_PLANT, 3, 5, 10, 5, '#15803d');
+        rect(S.FURN_PLANT, 5, 3, 6, 4, '#4ade80');
+      }
+
+      buildProceduralTexturePack();
+
+      // =========================================================================
+      // 2B. CUSTOM PLAYABLE CHARACTER SPRITE (PIXEL LION IN WHITE SUIT & SHADES)
+      // =========================================================================
+      const customPlayerFrames = (() => {
+        const W = 24, H = 32;
+        const P = {
+          '.': null,
+          'K': '#111827', // Crisp dark pixel outline & shades
+          'W': '#ffffff', // Bright white suit & lion mane highlights
+          'L': '#e2e8f0', // Soft silver-white shading
+          'S': '#94a3b8', // Suit & mane crease shadow
+          'G': '#eab308', // Gold chain & vest buttons
+          'Y': '#fde047', // Gold chain highlight
+          'E': '#f8fafc'  // Sunglasses glint
+        };
+
+        const BASE_ART = [
+          '.........KKKKKK.........',
+          '.......KKWWWWWWKK.......',
+          '......KWWWWWWWWWWK......',
+          '.....KWWLLWWWWLLWWK.....',
+          '....KWWLWWWWWWWWLWWK....',
+          '....KWKKKKKKKKKKKKWK....',
+          '...KWWKKEKKWWKKEKKWWK...',
+          '...KWWKKKKKWWKKKKKWWK...',
+          '...KWWLWWWWKKWWWWLWWK...',
+          '....KWWLWWKKKKWWLWWK....',
+          '....KWWWLWWWWWWLWWWK....',
+          '.....KKWWWLWWLWWWKK.....',
+          '...KKKKKKWWLLWWKKKKKK...',
+          '..KWWWWWWKGGGGKWWWWWWK..',
+          '.KWWLWWWWWKYYKWWWWWLWWK.',
+          '.KWWLWWLWWKKKKWWLWWLWWK.',
+          'KWWLWWWLWWWGWWWWLWWWLWWK',
+          'KWWLWWKKWWWLWWWWKKWWLWWK',
+          'KWWLWWKWWKWGWWKWWKWWLWWK',
+          '.KKKKKKWWKWWWWKWWKKKKKK.',
+          '.....KWWWLWWWWLWWWK.....',
+          '.....KWWWLWKKWLWWWK.....',
+          '.....KWWWLK..KLWWWK.....',
+          '.....KWWWK....KWWWK.....',
+          '.....KWWWK....KWWWK.....',
+          '.....KWWLK....KLWWK.....',
+          '.....KWWLK....KLWWK.....',
+          '.....KWWWK....KWWWK.....',
+          '....KWWWWK....KWWWWK....',
+          '...KWWWWLK....KLWWWWK...',
+          '..KWWWWWWK....KWWWWWWK..',
+          '..KKKKKKKK....KKKKKKKK..'
+        ];
+
+        const makeFrame = (bobY, legShift) => {
+          const c = document.createElement('canvas');
+          c.width = W;
+          c.height = H;
+          const g = c.getContext('2d');
+          for (let y = 0; y < H; y++) {
+            const row = BASE_ART[y];
+            const dy = y + bobY;
+            if (dy < 0 || dy >= H) continue;
+            for (let x = 0; x < W; x++) {
+              const ch = row[x];
+              const col = P[ch];
+              if (!col) continue;
+              let dx = x;
+              if (y >= 22 && legShift !== 0) {
+                if (x < 12 && legShift > 0) dx = Math.max(0, x - 1);
+                if (x >= 12 && legShift < 0) dx = Math.min(W - 1, x + 1);
+              }
+              g.fillStyle = col;
+              g.fillRect(dx, dy, 1, 1);
+            }
+          }
+          return c;
+        };
+
+        return {
+          idle0: makeFrame(0, 0),
+          idle1: makeFrame(1, 0),
+          walk0: makeFrame(0, 1),
+          walk1: makeFrame(0, -1)
+        };
+      })();
+
+      function drawCustomPlayer(frameCanvas, centerX, footY, tileSize, flipX) {
+        const drawW = Math.round(tileSize * 1.15);
+        const drawH = Math.round(drawW * (frameCanvas.height / frameCanvas.width));
+        const dx = Math.round(centerX - drawW / 2);
+        const dy = Math.round(footY - drawH);
+
+        ctx.fillStyle = 'rgba(10, 22, 18, 0.42)';
+        ctx.beginPath();
+        ctx.ellipse(centerX, footY - 1, drawW * 0.34, Math.max(2, tileSize * 0.11), 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        if (flipX) {
+          ctx.save();
+          ctx.translate(dx + drawW, dy);
+          ctx.scale(-1, 1);
+          ctx.drawImage(frameCanvas, 0, 0, drawW, drawH);
+          ctx.restore();
+        } else {
+          ctx.drawImage(frameCanvas, dx, dy, drawW, drawH);
+        }
+      }
+
+      // =========================================================================
+      // 2C. BROWN DOG COMPANION SPRITE (FOLLOWS SHERU EVERY TIME)
+      // =========================================================================
+      const brownDogFrames = (() => {
+        const W = 18, H = 14;
+        const P = {
+          '.': null,
+          'K': '#1c1917', // Dark outline
+          'B': '#7c3f1d', // Rich brown fur
+          'L': '#a45a2a', // Warm light-brown highlight
+          'D': '#542912', // Shaded brown ear/tail/paw
+          'N': '#1e1b18', // Nose & eye
+          'T': '#fb7185'  // Pink tongue
+        };
+
+        const BASE_ART = [
+          '............KK....',
+          '...........KBBK...',
+          '..KK......KBLBBK..',
+          '.KBDK....KBBBBBBK.',
+          '.KBBK...KBBKNBBK..',
+          '..KBBKKKKBBBBBTK..',
+          '...KBBBBBBBBBBK...',
+          '....KBBBBBBBBK....',
+          '....KBDK..KBDK....',
+          '....KBDK..KBDK....',
+          '....KDDK..KDDK....',
+          '....KKKK..KKKK....',
+          '..................',
+          '..................'
+        ];
+
+        const makeFrame = (bobY, legShift) => {
+          const c = document.createElement('canvas');
+          c.width = W;
+          c.height = H;
+          const g = c.getContext('2d');
+          for (let y = 0; y < H; y++) {
+            const row = BASE_ART[y];
+            const dy = y + bobY;
+            if (dy < 0 || dy >= H) continue;
+            for (let x = 0; x < W; x++) {
+              const ch = row[x];
+              const col = P[ch];
+              if (!col) continue;
+              let dx = x;
+              if (y >= 8 && legShift !== 0) {
+                if (x < 9 && legShift > 0) dx = Math.max(0, x - 1);
+                if (x >= 9 && legShift < 0) dx = Math.min(W - 1, x + 1);
+              }
+              g.fillStyle = col;
+              g.fillRect(dx, dy, 1, 1);
+            }
+          }
+          return c;
+        };
+
+        return {
+          idle0: makeFrame(0, 0),
+          idle1: makeFrame(1, 0),
+          walk0: makeFrame(0, 1),
+          walk1: makeFrame(0, -1)
+        };
+      })();
+
+      function drawBrownDog(frameCanvas, centerX, footY, tileSize, flipX) {
+        const drawW = Math.round(tileSize * 0.78);
+        const drawH = Math.round(drawW * (frameCanvas.height / frameCanvas.width));
+        const dx = Math.round(centerX - drawW / 2);
+        const dy = Math.round(footY - drawH);
+
+        ctx.fillStyle = 'rgba(10, 22, 18, 0.36)';
+        ctx.beginPath();
+        ctx.ellipse(centerX, footY - 1, drawW * 0.34, Math.max(2, tileSize * 0.09), 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        if (flipX) {
+          ctx.save();
+          ctx.translate(dx + drawW, dy);
+          ctx.scale(-1, 1);
+          ctx.drawImage(frameCanvas, 0, 0, drawW, drawH);
+          ctx.restore();
+        } else {
+          ctx.drawImage(frameCanvas, dx, dy, drawW, drawH);
+        }
+      }
+
+      // =========================================================================
+      // 3. BANGLADESH-INSPIRED OPEN-WORLD GENERATOR (96x96 COMPACT MAP)
+      // =========================================================================
+      const worldMap = new Uint8Array(MAP_W * MAP_H);
+      const biomeMap = new Uint8Array(MAP_W * MAP_H);
+      const BIOME_NAMES = [
+        'Sundarbans & Haor Coast',
+        'sheru_bhai_BD Plains',
+        'Padma Riverbanks & Ghat',
+        'Sylhet Tea Gardens',
+        'Gram Bangla Village',
+        'Gazipur Sadar Compound (23.95°N)'
+      ];
+
+      const setTile = (x, y, t) => {
+        if (x >= 0 && x < MAP_W && y >= 0 && y < MAP_H) worldMap[y * MAP_W + x] = t;
+      };
+      const getTile = (x, y) => {
+        if (x < 0 || x >= MAP_W || y < 0 || y >= MAP_H) return T.RIVER;
+        return worldMap[y * MAP_W + x];
+      };
+      const isSolid = (t) => (
+        t === T.RIVER ||
+        t === T.RIVER_ALT ||
+        t === T.TEA_BUSH ||
+        t === T.PALM_TREE ||
+        t === T.BANYAN_TREE ||
+        t === T.TIN_ROOF ||
+        t === T.MUD_WALL ||
+        t === T.TERRACOTTA_WALL ||
+        t === T.COMPOUND_WALL ||
+        t === T.HOUSE_ROOF ||
+        t === T.HOUSE_FACADE ||
+        t === T.IN_WALL
+      );
+
+      const entities = [];
+      const GAZIPUR_LANDMARK = { x: 42, y: 31 };
+      const HOUSE_DOOR_OUT = { x: 41.5, y: 29.5 };
+      const HOUSE_EXIT_OUT = { x: 41.5, y: 30.6 };
+
+      // Village Huts Registry (All 4 Gram Bangla houses are enterable!)
+      const VILLAGE_HOUSES = [
+        {
+          id: 'hut_0',
+          name: 'বটতলা ঐতিহ্যবাহী ঘর',
+          doorOut: { x: 27.5, y: 46.5 },
+          exitOut: { x: 27.5, y: 47.6 }
+        },
+        {
+          id: 'hut_1',
+          name: 'জামদানি তাঁতি কুটির',
+          doorOut: { x: 33.5, y: 45.5 },
+          exitOut: { x: 33.5, y: 46.6 }
+        },
+        {
+          id: 'hut_2',
+          name: 'পদ্মা জেলের ঘর',
+          doorOut: { x: 26.5, y: 54.5 },
+          exitOut: { x: 26.5, y: 55.6 }
+        },
+        {
+          id: 'hut_3',
+          name: 'নকশিকাঁথা বসতবাড়ি',
+          doorOut: { x: 34.5, y: 54.5 },
+          exitOut: { x: 34.5, y: 55.6 }
+        }
+      ];
+
+      // =========================================================================
+      // 3B. GAZIPUR HOUSE & VILLAGE HOUSES INTERIORS
+      // =========================================================================
+      const IN_W = 18;
+      const IN_H = 14;
+      const interiorMap = new Uint8Array(IN_W * IN_H);
+      const interiorEntities = [];
+
+      const HUT_W = 14;
+      const HUT_H = 11;
+      const villageInteriors = {};
+
+      let currentZone = 'world';
+      let transitionCooldown = 0;
+
+      function generateGazipurHouseInterior() {
+        interiorMap.fill(T.IN_FLOOR);
+
+        // Outer walls
+        for (let x = 0; x < IN_W; x++) {
+          interiorMap[0 * IN_W + x] = T.IN_WALL;
+          interiorMap[(IN_H - 1) * IN_W + x] = T.IN_WALL;
+        }
+        for (let y = 0; y < IN_H; y++) {
+          interiorMap[y * IN_W + 0] = T.IN_WALL;
+          interiorMap[y * IN_W + (IN_W - 1)] = T.IN_WALL;
+        }
+
+        // Wide, spacious interior passageways connecting West and East sides smoothly
+        for (let y = 1; y < IN_H - 1; y++) {
+          interiorMap[y * IN_W + 9] = T.IN_WALL;
+        }
+        for (let y = 3; y <= 10; y++) {
+          interiorMap[y * IN_W + 9] = T.IN_ARCH;
+        }
+
+        // Woven Nakshi Kantha floor rug in the West living/dining hall
+        for (let y = 5; y <= 8; y++) {
+          for (let x = 3; x <= 6; x++) {
+            interiorMap[y * IN_W + x] = T.IN_RUG;
+          }
+        }
+
+        // South Exit Doorway & Welcome Mat
+        interiorMap[12 * IN_W + 4] = T.IN_EXIT;
+        interiorMap[12 * IN_W + 5] = T.IN_EXIT;
+        interiorMap[13 * IN_W + 4] = T.IN_EXIT;
+        interiorMap[13 * IN_W + 5] = T.IN_EXIT;
+
+        const addInEnt = (type, tx, ty, sprite, name, role, lines) => {
+          interiorEntities.push({
+            type,
+            x: tx + 0.5,
+            y: ty + 0.5,
+            homeX: tx + 0.5,
+            homeY: ty + 0.5,
+            wanderRadius: 1.15,
+            wanderTimer: (tx * 0.7 + ty * 0.5) % 2.4,
+            moveDirX: 0,
+            moveDirY: 0,
+            walkPhase: 0,
+            sprite,
+            name,
+            role,
+            lines,
+            lineIdx: 0,
+            facing: 1,
+            solid: type === 'furniture',
+            colRadius: type === 'furniture' ? 0.34 : 0.28
+          });
+        };
+
+        // Furniture positioned cleanly along walls/corners so cross-room movement is unobstructed
+        addInEnt('furniture', 2, 3, S.FURN_SOFA, 'শিশম কাঠের ডিভান', 'বসার ঘর', [
+          'লাল ও সোনালি কুশন দিয়ে সাজানো হাতে খোদাই করা শিশম কাঠের ডিভান।'
+        ]);
+        addInEnt('furniture', 6, 2, S.FURN_TABLE, 'খাবার ও চায়ের টেবিল', 'আতিথেয়তা', [
+          'গরম ভাপা ও চিতই পিঠার সাথে ধোঁয়া ওঠা সিলেটি দুধ চা!'
+        ]);
+        addInEnt('furniture', 12, 2, S.FURN_BOOKSHELF, 'স্থাপত্য পাঠাগার', 'পড়ার ঘর', [
+          'গাজীপুর সদরের নকশা, ভাওয়াল শালবনের ঐতিহাসিক মানচিত্র এবং ঢাকার নদীর স্কেচ।'
+        ]);
+        addInEnt('furniture', 15, 2, S.FURN_BOOKSHELF, 'শিল্প ও ঐতিহ্য তাক', 'স্টুডিও', [
+          'নকশিকাঁথার সূচিকর্মের নকশা এবং টেরাকোটা মন্দিরের ছাপচিত্রের সংকলন।'
+        ]);
+        addInEnt('furniture', 1, 11, S.FURN_PLANT, 'ঘরোয়া পাম গাছ', 'সাজসজ্জা', [
+          'রোদমাখা বারান্দার জানালার পাশে বেড়ে ওঠা সতেজ টবের পাম গাছ।'
+        ]);
+        addInEnt('furniture', 16, 11, S.FURN_PLANT, 'মানি প্ল্যান্ট', 'সাজসজ্জা', [
+          'স্টুডিওর কোণায় সতেজ সবুজের ছোঁয়া এনে দেওয়া পোড়ামাটির টবের গাছ।'
+        ]);
+
+        // Three Interactive Indoor NPCs with generous walking lanes around them
+        addInEnt('npc', 4, 6, S.NPC_FARHANA, 'তানজিম', 'গৃহকর্ত্রী', [
+          'তানজিম (গৃহকর্ত্রী): "আসসালামু আলাইকুম ও স্বাগতম, শেরু! গাজীপুরের এই বাড়িতে নিজেকে নিজের বাড়ির মতোই মনে করো। এক কাপ গরম চা আর তাজা পিঠা খাও!"',
+          'তানজিম (গৃহকর্ত্রী): "আমাদের বারান্দা থেকে আম ও নিম গাছের উঠান দেখা যায়। যতক্ষণ খুশি বিশ্রাম নাও, শেরু!"',
+          'তানজিম (গৃহকর্ত্রী): "প্রধান রাস্তা ধরে দক্ষিণ দিকে গেলে প্রাচীন বটতলা চত্বর ও পদ্মা নদীর ঘাট দেখতে পাবে।"'
+        ]);
+
+        addInEnt('npc', 13, 4, S.NPC_TARIQ, 'জারিফ', 'স্থপতি', [
+          'জারিফ (স্থপতি): "স্বাগতম, শেরু! আমরা ২৩.৯৪৮৯° উত্তর, ৯০.৩৬৮৩° পূর্ব অবস্থানে খোলামেলা বারান্দা, টেরাকোটা কারুকাজ আর ছায়াঘেরা উঠান দিয়ে এই গাজীপুরের বাড়িটি তৈরি করেছি।"',
+          'জারিফ (স্থপতি): "ব্যস্ত ঢাকা আর সবুজ ভাওয়াল শালবনের মাঝামাঝি অবস্থিত গাজীপুর—যেখানে আধুনিক ইটের বাড়ির সাথে শান্ত গ্রামীণ ঐতিহ্যের অপূর্ব মিল রয়েছে।"',
+          'জারিফ (স্থপতি): "মজবুত ইটের সীমানা প্রাচীর আর ছাদের পানির ট্যাংক লক্ষ্য করো—এগুলো বাংলাদেশের আধা-শহুরে আবাসিক স্থাপত্যের চিরচেনা বৈশিষ্ট্য!"'
+        ]);
+
+        addInEnt('npc', 13, 9, S.NPC_NADIA, 'জাওয়াদ', 'শিল্পী', [
+          'জাওয়াদ (শিল্পী): "হ্যালো শেরু! সাদা স্যুটে দারুণ লাগছে! আমি sheru_bhai_BD-এর সোনালি ধানক্ষেত আর কাঠের নৌকার ছবি আঁকছি।"',
+          'জাওয়াদ (শিল্পী): "আমাদের বসার ঘরের লাল-সোনালি গালিচাটি গ্রামবাংলার ঐতিহ্যবাহী নকশিকাঁথার গল্প থেকে অনুপ্রাণিত।"',
+          'জাওয়াদ (শিল্পী): "তুমি কি এখনো চারটি টেরাকোটা ঐতিহ্যবাহী স্মৃতিস্তম্ভ প্রজ্বলিত করেছ? ওগুলোর মাটির প্রদীপের আলো আমার রঙের অনুপ্রেরণা!"'
+        ]);
+      }
+
+      generateGazipurHouseInterior();
+
+      function generateVillageHouseInteriors() {
+        const specs = [
+          {
+            id: 'hut_0',
+            title: 'বটতলা ঐতিহ্যবাহী ঘর',
+            floorTile: T.MUD_PATH,
+            wallTile: T.MUD_WALL,
+            rugBounds: [5, 4, 8, 6],
+            npc: {
+              tx: 6, ty: 5, sprite: S.NPC_VILLAGER, name: 'চাচা রহিম', role: 'গ্রামের প্রবীণ',
+              lines: [
+                'চাচা রহিম: "স্বাগতম, শেরু! বটতলা চত্বরের পাশে আমাদের মাটির ঘরে তোমাকে সুস্বাগতম। বাঁশের চৌকিতে বসে একটু বিশ্রাম নাও!"',
+                'চাচা রহিম: "ঠান্ডা মাটির দেয়াল গরমকালে ঘরকে শীতল রাখে আর শীতকালে উষ্ণতা দেয়।"'
+              ]
+            },
+            furniture: [
+              [2, 2, S.FURN_SOFA, 'বাঁশ ও কাঠের চৌকি', 'বসার কোণ', ['শীতলপাটি ও কুশন বিছানো মজবুত গ্রামীণ কাঠের চৌকি।']],
+              [10, 2, S.FURN_TABLE, 'পিঠা ও মুড়ির টেবিল', 'রান্নাঘর কোণ', ['মাটির বাটিতে মচমচে মুড়ি, খেজুরের গুড় আর ধোঁয়া ওঠা গ্রামীণ চা!']],
+              [11, 8, S.FURN_PLANT, 'উঠানের তুলসী টব', 'মাটির টব', ['রোদমাখা বাঁশের জানালার পাশে যত্নে রাখা পবিত্র মাটির টব।']]
+            ]
+          },
+          {
+            id: 'hut_1',
+            title: 'জামদানি তাঁতি কুটির',
+            floorTile: T.IN_FLOOR,
+            wallTile: T.MUD_WALL,
+            rugBounds: [4, 3, 9, 5],
+            npc: {
+              tx: 5, ty: 4, sprite: S.NPC_FARHANA, name: 'বিবি সালমা', role: 'প্রধান তাঁতি',
+              lines: [
+                'বিবি সালমা: "স্বাগতম, শেরু! আমাদের তাকে ভাঁজ করে রাখা সূক্ষ্ম জামদানি ও তাঁতের কাপড়গুলো দেখো।"',
+                'বিবি সালমা: "গ্রামবাংলার ঐতিহ্যবাহী কাঠের তাঁতে সুতায় সুতায় প্রতিটি জ্যামিতিক ফুলের নকশা বোনা হয়!"'
+              ]
+            },
+            furniture: [
+              [2, 2, S.FURN_BOOKSHELF, 'জামদানি সুতার তাক', 'তাঁত ঘর', ['সোনালি, লাল ও পান্না সবুজ রঙের সূক্ষ্ম সুতি ও মসলিন সুতার বান্ডিল।']],
+              [10, 2, S.FURN_BOOKSHELF, 'বোনা শাড়ির আলমারি', 'তাঁত ঘর', ['হাতে বোনা ঐতিহ্যবাহী ঢাকাই জামদানি শাড়ি, গামছা ও লুঙ্গি।']],
+              [2, 8, S.FURN_SOFA, 'তাঁতির কাঠের বেঞ্চ', 'বিশ্রাম কোণ', ['মসৃণ শিশম কাঠের বেঞ্চ, যেখানে কারিগররা জটিল ফুলের নকশা আঁকেন।']]
+            ]
+          },
+          {
+            id: 'hut_2',
+            title: 'পদ্মা জেলের ঘর',
+            floorTile: T.MUD_PATH,
+            wallTile: T.MUD_WALL,
+            rugBounds: [5, 4, 8, 6],
+            npc: {
+              tx: 6, ty: 5, sprite: S.NPC_BOATMAN, name: 'নূর মাঝি', role: 'নদীর জেলে',
+              lines: [
+                'নূর মাঝি: "আসসালামু আলাইকুম, শেরু! ভোরের কুয়াশায় পদ্মা নদী থেকে ইলিশ ধরে এইমাত্র ফিরলাম।"',
+                'নূর মাঝি: "পূবের ইটের ঘাটে আমাদের কাঠের নৌকাটি বাঁধা আছে—নদীর বাতাস উপভোগ করো!"'
+              ]
+            },
+            furniture: [
+              [2, 2, S.FURN_TABLE, 'জেলেদের ভোজের টেবিল', 'খাবার কোণ', ['গোল কাঠের টেবিলে তাজা ইলিশ ভাজা, ভর্তা আর সাদা ভাতের আয়োজন!']],
+              [10, 2, S.FURN_BOOKSHELF, 'জাল ও বৈঠার তাক', 'সরঞ্জাম কোণ', ['যত্ন করে গুছিয়ে রাখা মাছ ধরার জাল, বাঁশের ঝুড়ি এবং কাঠের বৈঠা।']],
+              [2, 8, S.FURN_PLANT, 'নদীপাড়ের ফার্ন টব', 'সাজসজ্জা', ['নদীর জলের আর্দ্রতায় বেড়ে ওঠা সবুজ ফার্ন গাছ।']]
+            ]
+          },
+          {
+            id: 'hut_3',
+            title: 'নকশিকাঁথা বসতবাড়ি',
+            floorTile: T.IN_FLOOR,
+            wallTile: T.MUD_WALL,
+            rugBounds: [4, 3, 9, 5],
+            npc: {
+              tx: 5, ty: 4, sprite: S.NPC_NADIA, name: 'আপা রোকেয়া', role: 'কাঁথা শিল্পী',
+              lines: [
+                'আপা রোকেয়া: "স্বাগতম, শেরু! আমাদের মেঝেতে বিছানো হাতে সেলাই করা নকশিকাঁথায় ধান কাটা ও পদ্মপুকুরের গল্প ফুটে উঠেছে।"',
+                'আপা রোকেয়া: "আমাদের গ্রামের প্রতিটি ঘরে ঘুরে দেখো—বন্ধুদের জন্য আমাদের দরজা সবসময় খোলা!"'
+              ]
+            },
+            furniture: [
+              [2, 2, S.FURN_SOFA, 'সেলাইয়ের গদি ও ডিভান', 'শিল্প কোণ', ['রঙিন সুতা, সূচ আর অর্ধসমাপ্ত নকশিকাঁথায় সাজানো আরামদায়ক ডিভান।']],
+              [10, 2, S.FURN_TABLE, 'চা ও পিঠার টেবিল', 'আতিথেয়তা', ['অতিথিদের জন্য সাজানো নারকেল নাড়ু, পাটিসাপটা পিঠা ও গরম চা।']],
+              [11, 8, S.FURN_BOOKSHELF, 'লোকশিল্প সংগ্রহশালা', 'গ্যালারি', ['পোড়ামাটির পুতুল, পিতলের প্রদীপ এবং গ্রামীণ লোকজ শিল্পকর্ম।']]
+            ]
+          }
+        ];
+
+        for (const spec of specs) {
+          const map = new Uint8Array(HUT_W * HUT_H);
+          map.fill(spec.floorTile);
+
+          for (let x = 0; x < HUT_W; x++) {
+            map[0 * HUT_W + x] = spec.wallTile;
+            map[(HUT_H - 1) * HUT_W + x] = spec.wallTile;
+          }
+          for (let y = 0; y < HUT_H; y++) {
+            map[y * HUT_W + 0] = spec.wallTile;
+            map[y * HUT_W + (HUT_W - 1)] = spec.wallTile;
+          }
+
+          const [rx0, ry0, rx1, ry1] = spec.rugBounds;
+          for (let y = ry0; y <= ry1; y++) {
+            for (let x = rx0; x <= rx1; x++) {
+              map[y * HUT_W + x] = T.IN_RUG;
+            }
+          }
+
+          map[9 * HUT_W + 6] = T.IN_EXIT;
+          map[9 * HUT_W + 7] = T.IN_EXIT;
+          map[10 * HUT_W + 6] = T.IN_EXIT;
+          map[10 * HUT_W + 7] = T.IN_EXIT;
+
+          const ents = [];
+          for (const [fx, fy, sprite, name, role, lines] of spec.furniture) {
+            ents.push({
+              type: 'furniture',
+              x: fx + 0.5,
+              y: fy + 0.5,
+              sprite,
+              name,
+              role,
+              lines,
+              lineIdx: 0,
+              facing: 1,
+              solid: true,
+              colRadius: 0.34
+            });
+          }
+
+          ents.push({
+            type: 'npc',
+            x: spec.npc.tx + 0.5,
+            y: spec.npc.ty + 0.5,
+            homeX: spec.npc.tx + 0.5,
+            homeY: spec.npc.ty + 0.5,
+            wanderRadius: 0.9,
+            wanderTimer: 1.1,
+            moveDirX: 0,
+            moveDirY: 0,
+            walkPhase: 0,
+            sprite: spec.npc.sprite,
+            name: spec.npc.name,
+            role: spec.npc.role,
+            lines: spec.npc.lines,
+            lineIdx: 0,
+            facing: 1,
+            solid: false,
+            colRadius: 0.28
+          });
+
+          villageInteriors[spec.id] = {
+            id: spec.id,
+            title: spec.title,
+            map,
+            entities: ents
+          };
+        }
+      }
+
+      generateVillageHouseInteriors();
+
+      function generateBangladeshWorld() {
+        const rand = mulberry32(2026);
+        for (let y = 0; y < MAP_H; y++) {
+          for (let x = 0; x < MAP_W; x++) {
+            const distCenter = Math.hypot(x - 48, y - 49);
+            const wave = Math.sin(x * 0.14) * 3 + Math.cos(y * 0.12) * 3;
+            const riverX = 55 + Math.sin(y * 0.08) * 7;
+
+            if (y > 83 + wave * 0.4 || x < 4 || x > 91 || y < 4) {
+              setTile(x, y, T.RIVER);
+              biomeMap[y * MAP_W + x] = 0;
+            } else if (y > 77 + wave * 0.4) {
+              setTile(x, y, T.CHAR_SAND);
+              biomeMap[y * MAP_W + x] = 0;
+            } else if (Math.abs(x - riverX) < 3.4) {
+              setTile(x, y, T.RIVER);
+              biomeMap[y * MAP_W + x] = 2;
+            } else if (Math.abs(x - riverX) < 4.7) {
+              setTile(x, y, T.CHAR_SAND);
+              biomeMap[y * MAP_W + x] = 2;
+            } else if (x > 64 && y < 40) {
+              biomeMap[y * MAP_W + x] = 3;
+              // Leave clear N-S walking aisles (x = 70, 77, 84) so player never gets trapped between tea rows
+              const isTeaAisle = (x === 70 || x === 77 || x === 84);
+              setTile(x, y, (!isTeaAisle && y % 3 === 0 && rand() > 0.22) ? T.TEA_BUSH : T.GREEN_PLAIN);
+            } else if (x > 63 && y >= 40) {
+              biomeMap[y * MAP_W + x] = 0;
+              if (rand() < 0.22) setTile(x, y, T.RIVER);
+              else if (rand() < 0.16) setTile(x, y, T.PALM_TREE);
+              else setTile(x, y, T.WATER_PADDY);
+            } else if (distCenter < 24 && x < 44) {
+              biomeMap[y * MAP_W + x] = 4;
+              const r = rand();
+              if (r < 0.06) setTile(x, y, T.BANYAN_TREE);
+              else if (r < 0.14) setTile(x, y, T.PALM_TREE);
+              else setTile(x, y, T.GREEN_PLAIN);
+            } else {
+              biomeMap[y * MAP_W + x] = 1;
+              const r = rand();
+              if (r < 0.28) setTile(x, y, T.RIPE_PADDY);
+              else if (r < 0.46) setTile(x, y, T.WATER_PADDY);
+              else if (r < 0.51) setTile(x, y, T.PALM_TREE);
+              else setTile(x, y, T.GREEN_PLAIN);
+            }
+          }
+        }
+
+        const huts = [
+          [26, 44], [32, 43], [25, 52], [33, 52]
+        ];
+        for (const [hx, hy] of huts) {
+          for (let dy = 0; dy < 3; dy++) {
+            for (let dx = 0; dx < 4; dx++) {
+              setTile(hx + dx, hy + dy, dy === 0 ? T.TIN_ROOF : T.MUD_WALL);
+            }
+          }
+          setTile(hx + 1, hy + 2, T.HUT_DOOR);
+        }
+
+        const carvePath = (x0, y0, x1, y1) => {
+          let cx = x0, cy = y0;
+          while (cx !== x1 || cy !== y1) {
+            const cur = getTile(cx, cy);
+            setTile(cx, cy, cur === T.RIVER ? T.BAMBOO_SHAKO : T.MUD_PATH);
+            if (Math.abs(x1 - cx) > Math.abs(y1 - cy)) cx += Math.sign(x1 - cx);
+            else cy += Math.sign(y1 - cy);
+          }
+        };
+        carvePath(30, 49, 48, 49);
+        carvePath(48, 49, 48, 22);
+        carvePath(48, 22, 74, 22);
+        carvePath(48, 49, 76, 49);
+        carvePath(48, 49, 48, 80);
+
+        // Eastern region connecting trails & bamboo Shako bridges across Haor/Sylhet pockets
+        carvePath(74, 22, 74, 15);
+        carvePath(74, 15, 84, 15);
+        carvePath(84, 15, 84, 34);
+        carvePath(68, 34, 84, 34);
+        carvePath(74, 22, 74, 52);
+        carvePath(74, 52, 82, 52);
+        carvePath(82, 52, 82, 72);
+        carvePath(74, 52, 74, 70);
+        carvePath(74, 70, 85, 70);
+
+        const gx0 = 36, gy0 = 24, gx1 = 47, gy1 = 34;
+        for (let y = gy0 - 1; y <= gy1 + 2; y++) {
+          for (let x = gx0 - 1; x <= gx1 + 1; x++) {
+            biomeMap[y * MAP_W + x] = 5;
+            if (x >= gx0 && x <= gx1 && y >= gy0 && y <= gy1) {
+              setTile(x, y, T.COURTYARD_PAVE);
+            } else if (isSolid(getTile(x, y))) {
+              setTile(x, y, T.GREEN_PLAIN);
+            }
+          }
+        }
+        for (let x = gx0; x <= gx1; x++) {
+          setTile(x, gy0, T.COMPOUND_WALL);
+          setTile(x, gy1, T.COMPOUND_WALL);
+        }
+        for (let y = gy0; y <= gy1; y++) {
+          setTile(gx0, y, T.COMPOUND_WALL);
+          setTile(gx1, y, T.COMPOUND_WALL);
+        }
+        setTile(41, gy1, T.IRON_GATE);
+        setTile(42, gy1, T.IRON_GATE);
+        carvePath(42, gy1 + 1, 48, 36);
+
+        for (let y = 26; y <= 29; y++) {
+          for (let x = 38; x <= 45; x++) {
+            setTile(x, y, y <= 27 ? T.HOUSE_ROOF : T.HOUSE_FACADE);
+          }
+        }
+        setTile(41, 29, T.HOUSE_VERANDA);
+        setTile(42, 29, T.HOUSE_VERANDA);
+
+        setTile(37, 26, T.PALM_TREE);
+        setTile(46, 26, T.PALM_TREE);
+
+        for (let gy = 44; gy <= 46; gy++) {
+          setTile(51, gy, T.GHAT_STEPS);
+          setTile(52, gy, T.GHAT_STEPS);
+        }
+
+        for (let dy = -2; dy <= 2; dy++) {
+          for (let dx = -2; dx <= 2; dx++) {
+            const t = getTile(48 + dx, 49 + dy);
+            if (isSolid(t)) setTile(48 + dx, 49 + dy, T.GREEN_PLAIN);
+          }
+        }
+
+        const addEnt = (type, tx, ty, sprite, text, tag = 'ঘুরে দেখুন', targetZone = null) => {
+          if (type !== 'boat' && type !== 'door' && isSolid(getTile(tx, ty))) setTile(tx, ty, T.GREEN_PLAIN);
+          entities.push({
+            type,
+            x: tx + 0.5,
+            y: ty + 0.5,
+            homeX: tx + 0.5,
+            homeY: ty + 0.5,
+            wanderRadius: 1.35,
+            wanderTimer: (tx * 0.4 + ty * 0.6) % 2.5,
+            moveDirX: 0,
+            moveDirY: 0,
+            walkPhase: 0,
+            facing: 1,
+            sprite,
+            text,
+            tag,
+            targetZone,
+            active: false,
+            collected: false
+          });
+        };
+
+        addEnt('boat', 54, 44, S.NOUKA_BOAT, 'ইটের নদীঘাটের পাশে রঙিন কাঠের নৌকা দুলছে, পদ্মা পার করার জন্য প্রস্তুত।', 'পদ্মার নৌকা');
+        addEnt('boat', 56, 25, S.NOUKA_BOAT, 'বোনা পাটের বস্তা ও মাটির হাঁড়িতে বোঝাই এক নদী ব্যবসায়ীর নৌকা।', 'ব্যবসায়ীর নৌকা');
+        addEnt('boat', 72, 62, S.NOUKA_BOAT, 'শাপলা ফুলের মাঝে ভেসে থাকা হাওরের শান্ত মাছ ধরার ডিঙি নৌকা।', 'হাওরের ডিঙি');
+
+        addEnt('sign', 28, 49, S.MARKET_STALL, 'গ্রামের হাটবাজার: তাজা ইলিশ মাছ, পাকা ফজলি আম, মুড়ি এবং বোনা বাঁশের ঝুড়ি!', 'গ্রামের হাট');
+
+        addEnt('npc', 31, 48, S.NPC_VILLAGER, 'দাদি আমেনা: "স্বাগতম! আমাদের প্রাচীন বটগাছের ছায়ায় একটু বিশ্রাম নাও। ৪টি টেরাকোটা ঐতিহ্যবাহী স্মৃতিস্তম্ভ প্রজ্বলিত করো এবং ১২টি সোনালি ফসলের আঁটি সংগ্রহ করো!"', 'বটতলার প্রবীণ');
+        addEnt('npc', 50, 45, S.NPC_BOATMAN, 'মাঝি করিম: "ভাটিয়ালি নদীর গান শোনো! বাঁশের সাঁকো পার হয়ে পূব দিকে গেলে সিলেটের চা বাগান ও হাওর অঞ্চল পাবে।"', 'মাঝি করিম');
+        addEnt('npc', 74, 24, S.NPC_VILLAGER, 'চা শ্রমিক রিনা: "সিলেটে স্বাগতম! সবুজ চা বাগানের ওপর ভোরের সতেজ কুয়াশার ঘ্রাণ উপভোগ করো।"', 'সিলেটের চা শ্রমিক');
+
+        addEnt('sign', 46, 48, S.SIGNPOST, '← গ্রামবাংলা (বটতলা)  |  ↑ গাজীপুর বাড়ি ও সিলেট সড়ক  |  → পদ্মা ঘাট', 'চৌরাস্তার দিকনির্দেশক');
+        addEnt('sign', 43, 35, S.SIGNPOST, 'গাজীপুর আবাসিক প্রাঙ্গণ (২৩.৯৪৮৯° উত্তর, ৯০.৩৬৮৩° পূর্ব) — গাজীপুর সদর / বোর্ড বাজার এলাকা, ঢাকার উত্তরে।', 'গাজীপুর ফলক');
+        addEnt('sign', 47, 78, S.SIGNPOST, 'কক্সবাজার সোনালি সৈকত: যেখানে অন্তহীন বালুকাবেলা বঙ্গোপসাগরের সাথে মিশেছে।', 'উপকূলীয় ফলক');
+
+        addEnt('sign', 38, 32, S.MANGO_NEEM_TREE, 'বাঁধানো গাজীপুর উঠানে ছায়া দেওয়া পাতাঘন আম ও নিম গাছ।', 'উঠানের গাছ');
+        addEnt('sign', 45, 32, S.MANGO_NEEM_TREE, 'পূর্ব দিকের ইটের সীমানা প্রাচীর ঘেঁষে সতেজ সবুজ নিম ও কাঁঠাল গাছ।', 'উঠানের গাছ');
+        addEnt('door', 41, 29, null, 'গাজীপুর বাড়ির সদর দরজা — ভেতরে প্রবেশ করতে চৌকাঠে হাঁটুন অথবা [E] চাপুন।', 'গাজীপুর বাড়িতে প্রবেশ', 'house');
+
+        for (const vh of VILLAGE_HOUSES) {
+          addEnt('door', Math.floor(vh.doorOut.x), Math.floor(vh.doorOut.y), null, `${vh.name} — ভেতরে প্রবেশ করতে চৌকাঠে হাঁটুন অথবা [E] চাপুন।`, vh.name, vh.id);
+        }
+
+        addEnt('npc', 39, 30, S.NPC_VILLAGER, 'তত্ত্বাবধায়ক রফিক: "স্বাগতম! সামনের বারান্দার দরজা দিয়ে গাজীপুর বাড়ির ভেতরে যাও—তানজিম, জারিফ এবং জাওয়াদ ভেতরেই আছেন!"', 'প্রাঙ্গণ তত্ত্বাবধায়ক');
+
+        addEnt('monument', 37, 47, S.MONUMENT_OFF, 'গ্রামবাংলা টেরাকোটা স্মৃতিস্তম্ভ প্রজ্বলিত হয়েছে! মাটির প্রদীপের উষ্ণ আলো গ্রামে ছড়িয়ে পড়েছে।', 'টেরাকোটা স্মৃতিস্তম্ভ');
+        addEnt('monument', 82, 16, S.MONUMENT_OFF, 'সিলেট পাহাড়ি স্মৃতিস্তম্ভ প্রজ্বলিত হয়েছে! সবুজ চা বাগান সোনালি আভায় ঝলমল করছে।', 'টেরাকোটা স্মৃতিস্তম্ভ');
+        addEnt('monument', 81, 56, S.MONUMENT_OFF, 'হাওর ও সুন্দরবন স্মৃতিস্তম্ভ প্রজ্বলিত হয়েছে! বদ্বীপের জলধারায় সুরের মূর্ছনা বাজছে।', 'টেরাকোটা স্মৃতিস্তম্ভ');
+        addEnt('monument', 48, 82, S.MONUMENT_OFF, 'বঙ্গোপসাগর উপকূলীয় স্মৃতিস্তম্ভ প্রজ্বলিত হয়েছে! সমুদ্রের বাতাস প্রদীপের আলো বয়ে নিয়ে যাচ্ছে।', 'টেরাকোটা স্মৃতিস্তম্ভ');
+
+        const chestSpots = [
+          [21, 44, 'গ্রামের কাঠের সিন্দুকের ভেতরে: তাঁতের জামদানি কাপড় এবং একটি সোনালি ফসলের আঁটি!'],
+          [16, 20, 'নারকেল বাগানের পাশে লুকানো: পিতলের পানদানি এবং একটি সোনালি ফসলের আঁটি!'],
+          [86, 28, 'সিলেটের চা গাছের মাঝে লুকানো: ফার্স্ট-ফ্লাশ চায়ের কৌটা এবং একটি সোনালি ফসলের আঁটি!'],
+          [84, 70, 'সুন্দরবনের ম্যানগ্রোভ পাম গাছের কাছে পাওয়া: বুনো মধুর বয়াম এবং একটি সোনালি ফসলের আঁটি!'],
+          [24, 79, 'বালুকাবেলায় ভেসে আসা: শঙ্খ এবং একটি সোনালি ফসলের আঁটি!']
+        ];
+        chestSpots.forEach(([cx, cy, msg]) => addEnt('chest', cx, cy, S.CHEST_CLOSED, msg, 'গ্রামের সিন্দুক'));
+
+        const sheafSpots = [
+          [43, 45], [32, 57], [22, 32], [38, 18],
+          [66, 15], [84, 22], [68, 34], [74, 52],
+          [78, 66], [58, 76], [36, 74], [18, 60]
+        ];
+        sheafSpots.forEach(([gx, gy]) => addEnt('sheaf', gx, gy, S.GOLDEN_SHEAF, '', 'সোনালি আঁটি'));
+      }
+
+      const TOTAL_SHEAVES = 17; // 12 field sheaves + 5 chest sheaves
+
+      generateBangladeshWorld();
+
+      // =========================================================================
+      // 4. PLAYER STATE, INPUT & DIALOGUE SYSTEM
+      // =========================================================================
+      const player = {
+        name: 'শেরু',
+        x: 48.5,
+        y: 49.5,
+        z: 0,
+        vz: 0,
+        radius: 0.25,
+        speed: 5.2,
+        facing: 1,
+        walkTimer: 0,
+        sheaves: 0,
+        monuments: 0,
+        chests: 0
+      };
+
+      const brownDog = {
+        x: player.x - 0.75,
+        y: player.y + 0.35,
+        z: 0,
+        vz: 0,
+        facing: 1,
+        walkTimer: 0
+      };
+
+      function triggerJump() {
+        if (player.z <= 0.001) {
+          player.vz = 6.2;
+          if (brownDog.z <= 0.001) {
+            brownDog.vz = 5.4;
+          }
+        }
+      }
+
+      const camera = { x: player.x, y: player.y, zoom: 3 };
+      const keys = {};
+      let dialogTimer = null;
+
+      function showMessage(tag, text, duration = 4400) {
+        const safeDuration = Math.min(Number.isFinite(duration) ? duration : 4400, 5000);
+        const box = document.getElementById('dialog');
+        document.getElementById('dialog-tag').textContent = tag;
+        document.getElementById('dialog-text').textContent = text;
+        box.classList.add('show');
+        clearTimeout(dialogTimer);
+        dialogTimer = setTimeout(() => box.classList.remove('show'), safeDuration);
+      }
+
+      function getCurrentEntities() {
+        if (currentZone === 'house') return interiorEntities;
+        if (villageInteriors[currentZone]) return villageInteriors[currentZone].entities;
+        return entities;
+      }
+
+      function switchZone(targetZone) {
+        if (transitionCooldown > 0 || currentZone === targetZone) return;
+        const prevZone = currentZone;
+        transitionCooldown = 0.55;
+        const veil = document.getElementById('fade-veil');
+        veil.classList.add('active');
+        setTimeout(() => veil.classList.remove('active'), 220);
+
+        currentZone = targetZone;
+        if (targetZone === 'house') {
+          player.x = 5.0;
+          player.y = 11.2;
+          brownDog.x = player.x - 0.65;
+          brownDog.y = player.y + 0.25;
+          camera.x = player.x;
+          camera.y = player.y;
+          document.getElementById('ui-legend').textContent = '★ Inside Gazipur House • Walk South to Exit';
+          showMessage('গাজীপুর বাড়ির ভেতর', 'ভেতরে স্বাগতম, শেরু! ঘরগুলোতে ঘুরে দেখুন এবং তানজিম, জারিফ ও জাওয়াদের সাথে কথা বলুন।', 4800);
+        } else if (villageInteriors[targetZone]) {
+          const vInt = villageInteriors[targetZone];
+          player.x = 7.0;
+          player.y = 8.4;
+          brownDog.x = player.x - 0.55;
+          brownDog.y = player.y + 0.2;
+          camera.x = player.x;
+          camera.y = player.y;
+          document.getElementById('ui-legend').textContent = `★ Inside ${vInt.title} • Walk South to Exit`;
+          showMessage(vInt.title, `${vInt.title}-এ স্বাগতম, শেরু! ঘরটি ঘুরে দেখুন এবং ভেতরের বাসিন্দাদের সাথে কথা বলুন।`, 4600);
+        } else {
+          const prevHut = VILLAGE_HOUSES.find((h) => h.id === prevZone);
+          const exitPos = prevHut ? prevHut.exitOut : HOUSE_EXIT_OUT;
+          player.x = exitPos.x;
+          player.y = exitPos.y;
+          brownDog.x = player.x - 0.65;
+          brownDog.y = player.y + 0.25;
+          camera.x = player.x;
+          camera.y = player.y;
+          document.getElementById('ui-legend').textContent = '★ Gold/Crimson: Gazipur House (23.95°N)';
+          showMessage(
+            prevHut ? 'গ্রামবাংলা' : 'গাজীপুর প্রাঙ্গণ',
+            prevHut ? `শেরু ${prevHut.name} থেকে বাইরে বেরিয়ে এলো।` : 'শেরু গাজীপুর বাড়ির বারান্দা ও উঠানে বাইরে বেরিয়ে এলো।',
+            2600
+          );
+        }
+      }
+
+      function interactWithEntity(ent) {
+        if (!ent) return;
+        if (currentZone !== 'world') {
+          const line = ent.lines[ent.lineIdx % ent.lines.length];
+          ent.lineIdx++;
+          const badge = ent.role ? `${ent.name} (${ent.role})` : ent.name;
+          showMessage(badge, line, 5000);
+          return;
+        }
+        if (ent.type === 'door') {
+          switchZone(ent.targetZone || 'house');
+          return;
+        }
+        if (ent.type === 'chest') {
+          if (!ent.active) {
+            ent.active = true;
+            ent.sprite = S.CHEST_OPEN;
+            player.chests++;
+            player.sheaves++;
+            if (player.monuments === 4 && player.sheaves === TOTAL_SHEAVES) {
+              showMessage('✦ sheru_bhai_BD উৎসব ✦', `৪টি টেরাকোটা স্মৃতিস্তম্ভ প্রজ্বলিত হয়েছে এবং সব ${TOTAL_SHEAVES}টি সোনালি ফসলের আঁটি সংগৃহীত হয়েছে!`, 5000);
+            } else {
+              showMessage(ent.tag, `${ent.text} (${player.chests}/5 সিন্দুক • ${player.sheaves}/${TOTAL_SHEAVES} সোনালি আঁটি)`);
+            }
+          } else {
+            showMessage('খালি সিন্দুক', 'এই কাঠের সিন্দুকটি ইতিমধ্যেই খোলা হয়েছে।', 2000);
+          }
+        } else if (ent.type === 'monument') {
+          if (!ent.active) {
+            ent.active = true;
+            ent.sprite = S.MONUMENT_ON;
+            player.monuments++;
+            if (player.monuments === 4 && player.sheaves === TOTAL_SHEAVES) {
+              showMessage('✦ sheru_bhai_BD উৎসব ✦', `৪টি টেরাকোটা স্মৃতিস্তম্ভ প্রজ্বলিত হয়েছে এবং সব ${TOTAL_SHEAVES}টি সোনালি ফসলের আঁটি সংগৃহীত হয়েছে!`, 5000);
+            } else {
+              showMessage(ent.tag, `${ent.text} (${player.monuments}/4 স্মৃতিস্তম্ভ)`);
+            }
+          } else {
+            showMessage('প্রজ্বলিত স্মৃতিস্তম্ভ', 'টেরাকোটা ইটের ওপর মাটির প্রদীপ উষ্ণ আলো ছড়াচ্ছে।', 2200);
+          }
+        } else {
+          showMessage(ent.tag, ent.text, 5000);
+        }
+      }
+
+      function interactWithWorld() {
+        const activeList = getCurrentEntities();
+        let closest = null;
+        let bestDist = 2.05;
+        for (const ent of activeList) {
+          if (ent.collected) continue;
+          const d = Math.hypot(ent.x - player.x, ent.y - player.y);
+          if (d < bestDist) {
+            bestDist = d;
+            closest = ent;
+          }
+        }
+        if (!closest) {
+          const fallbackMsg = currentZone === 'house'
+            ? 'তানজিম, জারিফ বা জাওয়াদের কাছে গিয়ে [E] / Space চাপুন অথবা ক্লিক করে কথা বলুন।'
+            : villageInteriors[currentZone]
+              ? 'কথা বলতে বা জিনিসপত্র দেখতে কাছে গিয়ে [E] / Space চাপুন অথবা ক্লিক করুন।'
+              : 'আশেপাশে কথা বলার বা দেখার মতো কিছু নেই। গ্রামবাসী, নৌকা, সিন্দুক অথবা গ্রামের ঘর ও গাজীপুর বাড়ির ভেতরে যান।';
+          showMessage(player.name, fallbackMsg, 2400);
+          return;
+        }
+        interactWithEntity(closest);
+      }
+
+      window.addEventListener('keydown', (e) => {
+        keys[e.code] = true;
+        if (e.code === 'KeyE' || e.code === 'Space' || e.code === 'Enter') {
+          e.preventDefault();
+          interactWithWorld();
+        }
+      });
+      window.addEventListener('keyup', (e) => { keys[e.code] = false; });
+
+      document.querySelectorAll('[data-key]').forEach((btn) => {
+        const code = btn.dataset.key;
+        const press = (e) => {
+          e.preventDefault();
+          keys[code] = true;
+          btn.classList.add('active');
+          if (code === 'JumpBtn') triggerJump();
+        };
+        const release = (e) => {
+          e.preventDefault();
+          keys[code] = false;
+          btn.classList.remove('active');
+        };
+        btn.addEventListener('touchstart', press, { passive: false });
+        btn.addEventListener('touchend', release, { passive: false });
+        btn.addEventListener('mousedown', press);
+        btn.addEventListener('mouseup', release);
+        btn.addEventListener('mouseleave', release);
+      });
+
+      // =========================================================================
+      // 5. COLLISION & UPDATE LOOP
+      // =========================================================================
+      function getActiveTile(tx, ty) {
+        if (currentZone === 'house') {
+          if (tx < 0 || tx >= IN_W || ty < 0 || ty >= IN_H) return T.IN_WALL;
+          return interiorMap[ty * IN_W + tx];
+        }
+        if (villageInteriors[currentZone]) {
+          if (tx < 0 || tx >= HUT_W || ty < 0 || ty >= HUT_H) return T.MUD_WALL;
+          return villageInteriors[currentZone].map[ty * HUT_W + tx];
+        }
+        return getTile(tx, ty);
+      }
+
+      function canMoveTo(nx, ny, customRadius) {
+        const r = customRadius !== undefined ? customRadius : (currentZone !== 'world' ? 0.22 : player.radius);
+        const corners = [
+          [nx - r, ny - r * 0.5],
+          [nx + r, ny - r * 0.5],
+          [nx - r, ny + r * 0.7],
+          [nx + r, ny + r * 0.7]
+        ];
+        for (const [cx, cy] of corners) {
+          if (isSolid(getActiveTile(Math.floor(cx), Math.floor(cy)))) return false;
+        }
+        if (currentZone !== 'world') {
+          const activeEnts = getCurrentEntities();
+          for (const ent of activeEnts) {
+            if (ent.type === 'npc' && Math.hypot(nx - ent.x, ny - ent.y) < r + 0.24) continue;
+            const entR = ent.colRadius || (ent.solid ? 0.34 : 0.28);
+            if (Math.hypot(nx - ent.x, ny - ent.y) < r + entR) return false;
+          }
+        }
+        return true;
+      }
+
+      function canNpcMoveTo(npc, nx, ny) {
+        const r = 0.22;
+        const corners = [
+          [nx - r, ny - r * 0.5],
+          [nx + r, ny - r * 0.5],
+          [nx - r, ny + r * 0.7],
+          [nx + r, ny + r * 0.7]
+        ];
+        for (const [cx, cy] of corners) {
+          if (isSolid(getActiveTile(Math.floor(cx), Math.floor(cy)))) return false;
+        }
+        if (Math.hypot(nx - player.x, ny - player.y) < r + player.radius + 0.1) return false;
+        const activeEnts = getCurrentEntities();
+        for (const other of activeEnts) {
+          if (other === npc || other.collected || other.type === 'door') continue;
+          const oR = other.colRadius || (other.solid ? 0.34 : 0.26);
+          if (Math.hypot(nx - other.x, ny - other.y) < r + oR) return false;
+        }
+        return true;
+      }
+
+      function updateNpcs(dt) {
+        const activeEnts = getCurrentEntities();
+        for (const ent of activeEnts) {
+          if (ent.type !== 'npc') continue;
+          if (ent.homeX === undefined) {
+            ent.homeX = ent.x;
+            ent.homeY = ent.y;
+            ent.wanderRadius = currentZone === 'world' ? 1.35 : 1.0;
+            ent.wanderTimer = 0.8;
+            ent.moveDirX = 0;
+            ent.moveDirY = 0;
+            ent.walkPhase = 0;
+          }
+
+          const distToPlayer = Math.hypot(ent.x - player.x, ent.y - player.y);
+          // Pause politely and turn toward Sheru when he is close enough to talk
+          if (distToPlayer < 2.25) {
+            ent.moveDirX = 0;
+            ent.moveDirY = 0;
+            ent.walkPhase = 0;
+            ent.facing = player.x < ent.x ? -1 : 1;
+            continue;
+          }
+
+          ent.wanderTimer -= dt;
+          if (ent.wanderTimer <= 0) {
+            if (ent.moveDirX !== 0 || ent.moveDirY !== 0) {
+              ent.moveDirX = 0;
+              ent.moveDirY = 0;
+              ent.wanderTimer = 1.4 + Math.random() * 1.8;
+            } else {
+              const angle = Math.random() * Math.PI * 2;
+              const pullX = (ent.homeX - ent.x) * 0.65;
+              const pullY = (ent.homeY - ent.y) * 0.65;
+              let dx = Math.cos(angle) + pullX;
+              let dy = Math.sin(angle) + pullY;
+              const mag = Math.hypot(dx, dy) || 1;
+              ent.moveDirX = dx / mag;
+              ent.moveDirY = dy / mag;
+              ent.wanderTimer = 0.9 + Math.random() * 1.1;
+            }
+          }
+
+          if (ent.moveDirX !== 0 || ent.moveDirY !== 0) {
+            const npcSpeed = 1.15;
+            const stepX = ent.moveDirX * npcSpeed * dt;
+            const stepY = ent.moveDirY * npcSpeed * dt;
+            const nextX = ent.x + stepX;
+            const nextY = ent.y + stepY;
+
+            if (Math.abs(ent.moveDirX) > 0.08) ent.facing = ent.moveDirX < 0 ? -1 : 1;
+
+            let moved = false;
+            if (Math.hypot(nextX - ent.homeX, ent.y - ent.homeY) <= ent.wanderRadius && canNpcMoveTo(ent, nextX, ent.y)) {
+              ent.x = nextX;
+              moved = true;
+            }
+            if (Math.hypot(ent.x - ent.homeX, nextY - ent.homeY) <= ent.wanderRadius && canNpcMoveTo(ent, ent.x, nextY)) {
+              ent.y = nextY;
+              moved = true;
+            }
+
+            if (moved) {
+              ent.walkPhase += dt * 7.5;
+            } else {
+              ent.moveDirX = 0;
+              ent.moveDirY = 0;
+              ent.wanderTimer = 0.8 + Math.random() * 1.0;
+            }
+          } else {
+            ent.walkPhase = 0;
+          }
+        }
+      }
+
+      function update(dt) {
+        if (transitionCooldown > 0) transitionCooldown = Math.max(0, transitionCooldown - dt);
+        updateNpcs(dt);
+
+        let vx = 0, vy = 0;
+        if (keys['KeyW'] || keys['ArrowUp']) vy -= 1;
+        if (keys['KeyS'] || keys['ArrowDown']) vy += 1;
+        if (keys['KeyA'] || keys['ArrowLeft']) vx -= 1;
+        if (keys['KeyD'] || keys['ArrowRight']) vx += 1;
+
+        const sprint = (keys['ShiftLeft'] || keys['ShiftRight']) ? 1.55 : 1.0;
+
+        if (vx !== 0 || vy !== 0) {
+          const len = Math.hypot(vx, vy);
+          vx /= len;
+          vy /= len;
+          if (vx < 0) player.facing = -1;
+          if (vx > 0) player.facing = 1;
+
+          const stepDist = player.speed * sprint * dt;
+
+          // Slide smoothly along walls/obstacles using sub-steps so player never snags
+          const steps = Math.max(1, Math.ceil(stepDist / 0.08));
+          const subDx = (vx * stepDist) / steps;
+          const subDy = (vy * stepDist) / steps;
+          for (let s = 0; s < steps; s++) {
+            if (canMoveTo(player.x + subDx, player.y)) player.x += subDx;
+            if (canMoveTo(player.x, player.y + subDy)) player.y += subDy;
+          }
+
+          player.walkTimer += dt * 8 * sprint;
+        } else {
+          player.walkTimer = 0;
+        }
+
+        // Vertical jump physics for Sheru & Brown Dog
+        if (player.z > 0 || player.vz > 0) {
+          player.z += player.vz * dt;
+          player.vz -= 18.5 * dt;
+          if (player.z <= 0) {
+            player.z = 0;
+            player.vz = 0;
+          }
+        }
+        if (brownDog.z > 0 || brownDog.vz > 0) {
+          brownDog.z += brownDog.vz * dt;
+          brownDog.vz -= 18.5 * dt;
+          if (brownDog.z <= 0) {
+            brownDog.z = 0;
+            brownDog.vz = 0;
+          }
+        }
+
+        // Brown dog follows Sheru smoothly every time
+        const targetX = player.x - player.facing * 0.75;
+        const targetY = player.y + 0.3;
+        const dxDog = targetX - brownDog.x;
+        const dyDog = targetY - brownDog.y;
+        const distDog = Math.hypot(dxDog, dyDog);
+
+        if (distDog > 3.2) {
+          // Reposition beside Sheru if blocked behind indoor furniture
+          const snapCandidates = [
+            [targetX, targetY],
+            [player.x + player.facing * 0.65, player.y + 0.2],
+            [player.x, player.y + 0.55],
+            [player.x, player.y - 0.55]
+          ];
+          for (const [sx, sy] of snapCandidates) {
+            if (canMoveTo(sx, sy, 0.18)) {
+              brownDog.x = sx;
+              brownDog.y = sy;
+              break;
+            }
+          }
+          brownDog.facing = player.facing;
+          brownDog.walkTimer = 0;
+        } else if (distDog > 0.16) {
+          const dogSpeed = Math.max(player.speed * sprint, distDog * 5.2);
+          const dogStep = Math.min(distDog, dogSpeed * dt);
+          const dSteps = Math.max(1, Math.ceil(dogStep / 0.08));
+          const subDogX = ((dxDog / distDog) * dogStep) / dSteps;
+          const subDogY = ((dyDog / distDog) * dogStep) / dSteps;
+
+          if (Math.abs(dxDog) > 0.04) brownDog.facing = dxDog < 0 ? -1 : 1;
+
+          for (let s = 0; s < dSteps; s++) {
+            if (canMoveTo(brownDog.x + subDogX, brownDog.y, 0.18)) brownDog.x += subDogX;
+            if (canMoveTo(brownDog.x, brownDog.y + subDogY, 0.18)) brownDog.y += subDogY;
+          }
+          brownDog.walkTimer += dt * 9 * sprint;
+        } else {
+          brownDog.facing = player.facing;
+          brownDog.walkTimer = 0;
+        }
+
+        if (currentZone === 'world') {
+          if (Math.hypot(player.x - HOUSE_DOOR_OUT.x, player.y - HOUSE_DOOR_OUT.y) < 0.72) {
+            switchZone('house');
+          }
+          for (const vh of VILLAGE_HOUSES) {
+            if (Math.hypot(player.x - vh.doorOut.x, player.y - vh.doorOut.y) < 0.88) {
+              switchZone(vh.id);
+              break;
+            }
+          }
+          for (const ent of entities) {
+            if (!ent.collected && ent.type === 'sheaf') {
+              if (Math.hypot(ent.x - player.x, ent.y - player.y) < 0.72) {
+                ent.collected = true;
+                player.sheaves++;
+                if (player.sheaves === TOTAL_SHEAVES && player.monuments === 4) {
+                  showMessage('✦ sheru_bhai_BD উৎসব ✦', `সব ${TOTAL_SHEAVES}টি সোনালি ফসলের আঁটি সংগৃহীত হয়েছে এবং ৪টি ঐতিহ্যবাহী স্মৃতিস্তম্ভ প্রজ্বলিত হয়েছে!`, 5000);
+                } else {
+                  showMessage('সোনালি আঁটি!', `সোনালি আঁশের ফসল সংগৃহীত হয়েছে (${player.sheaves}/${TOTAL_SHEAVES})।`, 1900);
+                }
+              }
+            }
+          }
+        } else {
+          const activeEnts = getCurrentEntities();
+          if (currentZone === 'house') {
+            if (player.y >= 12.15 && player.x >= 4.0 && player.x <= 6.0) {
+              switchZone('world');
+            }
+          } else if (villageInteriors[currentZone]) {
+            if (player.y >= 9.15 && player.x >= 6.0 && player.x <= 8.0) {
+              switchZone('world');
+            }
+          }
+        }
+
+        const lerp = 1 - Math.exp(-10 * dt);
+        camera.x += (player.x - camera.x) * lerp;
+        camera.y += (player.y - camera.y) * lerp;
+
+        const tx = Math.max(0, Math.min(MAP_W - 1, Math.floor(player.x)));
+        const ty = Math.max(0, Math.min(MAP_H - 1, Math.floor(player.y)));
+        if (currentZone === 'house') {
+          document.getElementById('ui-coords').textContent = `Indoor (${tx}, ${ty}) • Gazipur House (23.95°N)`;
+        } else if (villageInteriors[currentZone]) {
+          document.getElementById('ui-coords').textContent = `Indoor (${tx}, ${ty}) • ${villageInteriors[currentZone].title}`;
+        } else {
+          const bName = BIOME_NAMES[biomeMap[ty * MAP_W + tx] || 0];
+          document.getElementById('ui-coords').textContent = `X: ${tx}, Y: ${ty} • ${bName}`;
+        }
+      }
+
+      // =========================================================================
+      // 6. RENDERER, CLICK INTERACTION & MINIMAP
+      // =========================================================================
+      const canvas = document.getElementById('game');
+      const ctx = canvas.getContext('2d');
+      const miniCanvas = document.getElementById('minimap');
+      const mctx = miniCanvas.getContext('2d');
+
+      const miniTerrain = document.createElement('canvas');
+      miniTerrain.width = MAP_W;
+      miniTerrain.height = MAP_H;
+      const mtctx = miniTerrain.getContext('2d');
+      const MINI_COLORS = {
+        [T.RIVER]: '#146c78',
+        [T.RIVER_ALT]: '#146c78',
+        [T.CHAR_SAND]: '#e6c27a',
+        [T.GREEN_PLAIN]: '#238636',
+        [T.RIPE_PADDY]: '#eab308',
+        [T.WATER_PADDY]: '#1b6b52',
+        [T.MUD_PATH]: '#b07246',
+        [T.BAMBOO_SHAKO]: '#d97706',
+        [T.GHAT_STEPS]: '#c2410c',
+        [T.TEA_BUSH]: '#16a34a',
+        [T.PALM_TREE]: '#15803d',
+        [T.BANYAN_TREE]: '#14532d',
+        [T.TIN_ROOF]: '#94a3b8',
+        [T.MUD_WALL]: '#d6b88d',
+        [T.HUT_DOOR]: '#7c2d12',
+        [T.TERRACOTTA_WALL]: '#9a3412',
+        [T.COMPOUND_WALL]: '#b91c1c',
+        [T.COURTYARD_PAVE]: '#cbd5e1',
+        [T.HOUSE_ROOF]: '#f8fafc',
+        [T.HOUSE_FACADE]: '#fef3c7',
+        [T.HOUSE_VERANDA]: '#e2e8f0',
+        [T.IRON_GATE]: '#facc15'
+      };
+      for (let y = 0; y < MAP_H; y++) {
+        for (let x = 0; x < MAP_W; x++) {
+          mtctx.fillStyle = MINI_COLORS[worldMap[y * MAP_W + x]] || '#238636';
+          mtctx.fillRect(x, y, 1, 1);
+        }
+      }
+
+      function drawAtlasSprite(id, dx, dy, size, flipX = false) {
+        const sx = (id % ATLAS_COLS) * TILE_SIZE;
+        const sy = Math.floor(id / ATLAS_COLS) * TILE_SIZE;
+        if (flipX) {
+          ctx.save();
+          ctx.translate(dx + size, dy);
+          ctx.scale(-1, 1);
+          ctx.drawImage(atlasCanvas, sx, sy, TILE_SIZE, TILE_SIZE, 0, 0, size, size);
+          ctx.restore();
+        } else {
+          ctx.drawImage(atlasCanvas, sx, sy, TILE_SIZE, TILE_SIZE, dx, dy, size, size);
+        }
+      }
+
+      function resizeCanvas() {
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+        camera.zoom = window.innerWidth < 640 ? 2.5 : 3;
+      }
+      window.addEventListener('resize', resizeCanvas);
+      resizeCanvas();
+
+      canvas.addEventListener('click', (e) => {
+        const rect = canvas.getBoundingClientRect();
+        const clickX = e.clientX - rect.left;
+        const clickY = e.clientY - rect.top;
+        const ts = TILE_SIZE * camera.zoom;
+        const worldClickX = camera.x + (clickX - canvas.width / 2) / ts;
+        const worldClickY = camera.y + (clickY - canvas.height / 2) / ts;
+
+        const activeList = getCurrentEntities();
+        for (const ent of activeList) {
+          if (ent.collected) continue;
+          if (Math.hypot(ent.x - worldClickX, ent.y - worldClickY) < 0.85) {
+            if (Math.hypot(ent.x - player.x, ent.y - player.y) < 3.2) {
+              interactWithEntity(ent);
+            } else {
+              showMessage(ent.name || ent.tag || 'দর্শনীয় স্থান', 'কথা বলতে বা দেখতে আরেকটু কাছে যান!', 1800);
+            }
+            return;
+          }
+        }
+      });
+
+      function render(time) {
+        ctx.imageSmoothingEnabled = false;
+        ctx.fillStyle = '#0a1612';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        const ts = TILE_SIZE * camera.zoom;
+        const halfW = canvas.width / 2;
+        const halfH = canvas.height / 2;
+
+        const isVillageHut = Boolean(villageInteriors[currentZone]);
+        const mapCols = currentZone === 'house' ? IN_W : isVillageHut ? HUT_W : MAP_W;
+        const mapRows = currentZone === 'house' ? IN_H : isVillageHut ? HUT_H : MAP_H;
+
+        const startX = Math.max(0, Math.floor(camera.x - halfW / ts) - 1);
+        const endX = Math.min(mapCols - 1, Math.ceil(camera.x + halfW / ts) + 1);
+        const startY = Math.max(0, Math.floor(camera.y - halfH / ts) - 1);
+        const endY = Math.min(mapRows - 1, Math.ceil(camera.y + halfH / ts) + 1);
+
+        const waterFrame = Math.floor(time * 2.2) % 2;
+
+        // 1. Render Visible World or House Interior Tiles
+        for (let y = startY; y <= endY; y++) {
+          for (let x = startX; x <= endX; x++) {
+            let tid = currentZone === 'house'
+              ? interiorMap[y * IN_W + x]
+              : isVillageHut
+                ? villageInteriors[currentZone].map[y * HUT_W + x]
+                : worldMap[y * MAP_W + x];
+            if (tid === T.RIVER) tid = waterFrame;
+            const screenX = Math.floor(halfW + (x - camera.x) * ts);
+            const screenY = Math.floor(halfH + (y - camera.y) * ts);
+            drawAtlasSprite(tid, screenX, screenY, Math.ceil(ts));
+          }
+        }
+
+        if (currentZone === 'world') {
+          const pulseAlpha = 0.45 + 0.35 * Math.sin(time * 4.5);
+
+          const dx = Math.floor(halfW + (HOUSE_DOOR_OUT.x - 0.5 - camera.x) * ts);
+          const dy = Math.floor(halfH + (HOUSE_DOOR_OUT.y - 0.5 - camera.y) * ts);
+          ctx.fillStyle = `rgba(250, 204, 21, ${pulseAlpha.toFixed(2)})`;
+          ctx.fillRect(dx + ts * 0.15, dy + ts * 0.55, ts * 0.7, ts * 0.35);
+          ctx.fillStyle = 'rgba(10, 22, 18, 0.88)';
+          ctx.fillRect(dx - ts * 0.1, dy - 16, ts * 1.2, 13);
+          ctx.fillStyle = '#fde047';
+          ctx.font = 'bold 9px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText('▲ ভেতরে প্রবেশ', dx + ts * 0.5, dy - 6);
+
+          // Door Threshold Glow & Prompt for all Village Huts
+          for (const vh of VILLAGE_HOUSES) {
+            if (vh.doorOut.x < startX - 1 || vh.doorOut.x > endX + 1 || vh.doorOut.y < startY - 1 || vh.doorOut.y > endY + 1) continue;
+            const hdx = Math.floor(halfW + (vh.doorOut.x - 0.5 - camera.x) * ts);
+            const hdy = Math.floor(halfH + (vh.doorOut.y - 0.5 - camera.y) * ts);
+            ctx.fillStyle = `rgba(250, 204, 21, ${pulseAlpha.toFixed(2)})`;
+            ctx.fillRect(hdx + ts * 0.15, hdy + ts * 0.55, ts * 0.7, ts * 0.35);
+            ctx.fillStyle = 'rgba(10, 22, 18, 0.88)';
+            ctx.fillRect(hdx - ts * 0.05, hdy - 16, ts * 1.1, 13);
+            ctx.fillStyle = '#fde047';
+            ctx.font = 'bold 9px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText('▲ ঘরে প্রবেশ', hdx + ts * 0.5, hdy - 6);
+          }
+        } else {
+          const exitTileX = isVillageHut ? 6.5 : 4.5;
+          const exitTileY = isVillageHut ? 9.2 : 12.2;
+          const ex = Math.floor(halfW + (exitTileX - camera.x) * ts);
+          const ey = Math.floor(halfH + (exitTileY - camera.y) * ts);
+          ctx.fillStyle = 'rgba(10, 22, 18, 0.88)';
+          ctx.fillRect(ex - ts * 0.1, ey + ts * 0.25, ts * 1.2, 13);
+          ctx.fillStyle = '#86efac';
+          ctx.font = 'bold 9px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText('▼ বাইরে যান', ex + ts * 0.5, ey + ts * 0.25 + 10);
+        }
+
+        // 2. Render Visible Entities + Player + Brown Dog sorted by Y
+        const renderList = [];
+        const activeList = getCurrentEntities();
+        for (const ent of activeList) {
+          if (ent.collected || ent.type === 'door') continue;
+          if (ent.x < startX - 1 || ent.x > endX + 1 || ent.y < startY - 1 || ent.y > endY + 1) continue;
+          renderList.push({
+            y: ent.y,
+            draw: () => {
+              const npcMotionBob = ent.type === 'npc'
+                ? ((ent.walkPhase || 0) > 0
+                  ? Math.abs(Math.sin(ent.walkPhase)) * -2.6
+                  : Math.sin(time * 3.2 + ent.x * 2) * 1.3)
+                : 0;
+              const bob = ent.type === 'sheaf'
+                ? Math.sin(time * 5 + ent.x) * 3
+                : ent.type === 'boat'
+                  ? Math.sin(time * 2.5 + ent.y) * 2
+                  : npcMotionBob;
+              const sx = Math.floor(halfW + (ent.x - 0.5 - camera.x) * ts);
+              const sy = Math.floor(halfH + (ent.y - 0.5 - camera.y) * ts + bob);
+              drawAtlasSprite(ent.sprite, sx, sy, Math.ceil(ts), (ent.facing || 1) < 0);
+
+              if (currentZone !== 'world' && ent.type === 'npc') {
+                const label = `${ent.name} (${ent.role})`;
+                ctx.font = 'bold 10px sans-serif';
+                const tw = ctx.measureText(label).width + 10;
+                ctx.fillStyle = 'rgba(10, 22, 18, 0.88)';
+                ctx.fillRect(sx + ts * 0.5 - tw / 2, sy - 16, tw, 13);
+                ctx.strokeStyle = 'rgba(250, 204, 21, 0.5)';
+                ctx.strokeRect(sx + ts * 0.5 - tw / 2, sy - 16, tw, 13);
+                ctx.fillStyle = '#fde047';
+                ctx.textAlign = 'center';
+                ctx.fillText(label, sx + ts * 0.5, sy - 6);
+              }
+
+              if (ent.type !== 'sheaf' && !ent.solid && Math.hypot(ent.x - player.x, ent.y - player.y) < 1.95) {
+                const promptY = (currentZone !== 'world' && ent.type === 'npc') ? sy - 31 : sy - 16;
+                ctx.fillStyle = 'rgba(10, 22, 18, 0.9)';
+                ctx.fillRect(sx + ts * 0.16, promptY, ts * 0.68, 13);
+                ctx.fillStyle = '#4ade80';
+                ctx.font = 'bold 10px sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillText('[E] কথা বলুন', sx + ts * 0.5, promptY + 10);
+              }
+            }
+          });
+        }
+
+        // Add Brown Dog to Y-sorted list
+        renderList.push({
+          y: brownDog.y,
+          draw: () => {
+            let dFrame = brownDogFrames.idle0;
+            if (brownDog.walkTimer > 0) {
+              dFrame = Math.floor(brownDog.walkTimer) % 2 === 0
+                ? brownDogFrames.walk0
+                : brownDogFrames.walk1;
+            } else {
+              dFrame = Math.floor(time * 3.0) % 2 === 0
+                ? brownDogFrames.idle0
+                : brownDogFrames.idle1;
+            }
+            const centerX = Math.floor(halfW + (brownDog.x - camera.x) * ts);
+            const groundY = Math.floor(halfH + (brownDog.y + 0.35 - camera.y) * ts);
+            const jumpOffset = Math.round(brownDog.z * ts * 0.45);
+            drawBrownDog(dFrame, centerX, groundY - jumpOffset, ts, brownDog.facing < 0);
+          }
+        });
+
+        // Add Player (Sheru — White Lion in White Suit) to Y-sorted list
+        renderList.push({
+          y: player.y,
+          draw: () => {
+            let pFrame = customPlayerFrames.idle0;
+            if (player.walkTimer > 0) {
+              pFrame = Math.floor(player.walkTimer) % 2 === 0
+                ? customPlayerFrames.walk0
+                : customPlayerFrames.walk1;
+            } else {
+              pFrame = Math.floor(time * 2.5) % 2 === 0
+                ? customPlayerFrames.idle0
+                : customPlayerFrames.idle1;
+            }
+            const centerX = Math.floor(halfW + (player.x - camera.x) * ts);
+            const groundY = Math.floor(halfH + (player.y + 0.35 - camera.y) * ts);
+            const jumpOffset = Math.round(player.z * ts * 0.45);
+            const footY = groundY - jumpOffset;
+            drawCustomPlayer(pFrame, centerX, footY, ts, player.facing < 0);
+
+            const drawW = Math.round(ts * 1.15);
+            const drawH = Math.round(drawW * (pFrame.height / pFrame.width));
+            const labelY = Math.round(footY - drawH) - 6;
+            ctx.font = 'bold 10px sans-serif';
+            const pw = ctx.measureText(player.name).width + 10;
+            ctx.fillStyle = 'rgba(10, 22, 18, 0.88)';
+            ctx.fillRect(centerX - pw / 2, labelY - 10, pw, 13);
+            ctx.strokeStyle = 'rgba(126, 231, 135, 0.5)';
+            ctx.strokeRect(centerX - pw / 2, labelY - 10, pw, 13);
+            ctx.fillStyle = '#ffffff';
+            ctx.textAlign = 'center';
+            ctx.fillText(player.name, centerX, labelY);
+          }
+        });
+
+        renderList.sort((a, b) => a.y - b.y);
+        for (const item of renderList) item.draw();
+
+        // 3. Render Minimap (World Map or Live House Interior Floorplan)
+        if (currentZone !== 'world') {
+          const mCols = currentZone === 'house' ? IN_W : HUT_W;
+          const mRows = currentZone === 'house' ? IN_H : HUT_H;
+          const mData = currentZone === 'house' ? interiorMap : villageInteriors[currentZone].map;
+          const mEnts = getCurrentEntities();
+
+          mctx.fillStyle = '#0a1612';
+          mctx.fillRect(0, 0, 96, 96);
+          const scaleX = 96 / mCols;
+          const scaleY = 96 / mRows;
+          for (let y = 0; y < mRows; y++) {
+            for (let x = 0; x < mCols; x++) {
+              const t = mData[y * mCols + x];
+              mctx.fillStyle = (t === T.IN_WALL || t === T.MUD_WALL)
+                ? '#78350f'
+                : t === T.IN_RUG
+                  ? '#dc2626'
+                  : t === T.IN_EXIT
+                    ? '#4ade80'
+                    : t === T.MUD_PATH
+                      ? '#b07246'
+                      : '#cbd5e1';
+              mctx.fillRect(Math.floor(x * scaleX), Math.floor(y * scaleY), Math.ceil(scaleX), Math.ceil(scaleY));
+            }
+          }
+          for (const ent of mEnts) {
+            if (ent.type === 'npc') {
+              mctx.fillStyle = '#facc15';
+              mctx.fillRect(Math.floor(ent.x * scaleX) - 2, Math.floor(ent.y * scaleY) - 2, 4, 4);
+            }
+          }
+          mctx.fillStyle = '#a45a2a';
+          mctx.fillRect(Math.floor(brownDog.x * scaleX) - 1, Math.floor(brownDog.y * scaleY) - 1, 3, 3);
+          mctx.fillStyle = '#ffffff';
+          mctx.fillRect(Math.floor(player.x * scaleX) - 2, Math.floor(player.y * scaleY) - 2, 4, 4);
+        } else {
+          mctx.drawImage(miniTerrain, 0, 0);
+          for (const ent of entities) {
+            if (ent.collected) continue;
+            mctx.fillStyle = ent.type === 'sheaf'
+              ? '#fde047'
+              : ent.type === 'monument'
+                ? (ent.active ? '#38bdf8' : '#fb923c')
+                : ent.type === 'boat'
+                  ? '#f8fafc'
+                  : '#facc15';
+            mctx.fillRect(Math.floor(ent.x), Math.floor(ent.y), 2, 2);
+          }
+          mctx.fillStyle = '#a45a2a';
+          mctx.fillRect(Math.floor(brownDog.x) - 1, Math.floor(brownDog.y) - 1, 2, 2);
+          mctx.fillStyle = '#ffffff';
+          mctx.fillRect(Math.floor(player.x) - 1, Math.floor(player.y) - 1, 3, 3);
+
+          const pulse = Math.sin(time * 5) > 0;
+          mctx.fillStyle = pulse ? '#facc15' : '#dc2626';
+          mctx.fillRect(GAZIPUR_LANDMARK.x - 2, GAZIPUR_LANDMARK.y - 2, 5, 5);
+          mctx.fillStyle = pulse ? '#dc2626' : '#facc15';
+          mctx.fillRect(GAZIPUR_LANDMARK.x - 1, GAZIPUR_LANDMARK.y - 1, 3, 3);
+        }
+      }
+
+      // =========================================================================
+      // 7. MAIN LOOP
+      // =========================================================================
+      let lastTime = performance.now();
+      function loop(now) {
+        const dt = Math.min(0.05, (now - lastTime) / 1000);
+        lastTime = now;
+        const timeSec = now / 1000;
+        update(dt);
+        render(timeSec);
+        requestAnimationFrame(loop);
+      }
+
+      window.onload = () => {
+        showMessage('স্বাগতম — sheru_bhai_BD', 'সবুজ ধানক্ষেত ঘুরে দেখুন, পদ্মার ওপর বাঁশের সাঁকো পার হোন, এবং গ্রামবাংলা ও সিলেটের চা বাগান ভ্রমণ করুন!', 5000);
+        requestAnimationFrame(loop);
+      };
+    })();
+  </script>
+</body>
+</html>
