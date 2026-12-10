@@ -10,6 +10,7 @@
 * Beta
 * Beta2
 * Beta3
+* Beta4
 
 # **Claude** Versions:
 * Claude1
