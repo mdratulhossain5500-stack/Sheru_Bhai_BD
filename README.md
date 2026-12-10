@@ -17,7 +17,7 @@
 * Claude2
 
 # **3D** Versions:
-* sheru_bhai_bd_3d_micro_open_world
+* sheru_bhai_bd_3d
 
 **Support Mail:**
 mdratulhossain.5500@gmail.com
