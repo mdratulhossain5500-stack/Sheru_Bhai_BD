@@ -7,7 +7,7 @@
 * The theme of this game is Bangladeshi natural environment.
 
 # **Beta** Versions:
-* Beta [./sheru_bhai_bd_beta.html]
+* Beta
 * Beta2
 * Beta3
 * Beta4
