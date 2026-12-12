@@ -7,17 +7,17 @@
 * The theme of this game is Bangladeshi natural environment.
 
 # **Beta** Versions:
-* Beta
-* Beta2
-* Beta3
-* Beta4
+* [Beta](./sheru_bhai_bd_beta.html)
+* [Beta2](./sheru_bhai_bd_beta2.html)
+* [Beta3](./sheru_bhai_bd_beta3.html)
+* [Beta4](./sheru_bhai_bd_beta4.html)
 
 # **Claude** Versions:
-* Claude1
-* Claude2
+* [Claude1](./sheru_bhai_bd_claude1.html)
+* [Claude2](./sheru_bhai_bd_claude2.html)
 
 # **3D** Versions:
-* 3d
+* [3d](./sheru_bhai_bd_3d.html)
 
-**Support Mail:**
+**Support Mail:**  
 mdratulhossain.5500@gmail.com
